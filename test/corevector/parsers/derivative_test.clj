@@ -375,6 +375,15 @@
   (let [g (compile-grammar (zero-or-more (terminal "a")))]
     (is (some? (parse g (apply str (repeat 40 "a")) {:max-states 40})))))
 
+(deftest the-state-limit-reports-the-step-that-tripped-it
+  ;; S -> S S | a costs more per step as the input grows, so a fixed limit
+  ;; survives the early steps and trips on a later one.
+  (let [g (compile-grammar ambiguous)
+        data (ex-data-of (fn [] (parse g "aaaa" {:max-states 15})))]
+    (is (= :corevector.parsers.derivative/state-limit-exceeded (:type data)))
+    (is (= 2 (:step data)))
+    (is (= 16 (:states-allocated data)))))
+
 ;; ── invalid-options (art/clz#179) ─────────────────────────────────────
 
 (deftest malformed-option-maps-are-rejected
@@ -390,6 +399,16 @@
           :option :max-nodes
           :value 5}
          (ex-data-of (fn [] (parse (compile-grammar (terminal "a")) "a" {:max-nodes 5}))))))
+
+(deftest an-options-argument-that-is-not-a-map-is-rejected
+  ;; The closed `:reason` enum has no "not a map" member, so this reuses
+  ;; `:unknown-key` and reports the whole argument as the offending option.
+  (is (= {:type :corevector.parsers.derivative/invalid-options
+          :reason :unknown-key
+          :option nil}
+         (ex-data-of (fn [] (parse (compile-grammar (terminal "a")) "a" nil)))))
+  (is (= :unknown-key
+         (:reason (ex-data-of (fn [] (parse (compile-grammar (terminal "a")) "a" 7)))))))
 
 (deftest omitting-options-uses-the-default-limit
   (let [g (compile-grammar (terminal "a"))]
