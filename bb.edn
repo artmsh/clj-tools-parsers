@@ -1,0 +1,4 @@
+{:paths ["src" "test"]
+ :tasks
+ {test {:doc  "Run the suite on Babashka"
+        :task (exec 'corevector.parsers.test-runner/-main)}}}
