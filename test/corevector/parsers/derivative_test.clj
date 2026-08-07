@@ -211,12 +211,14 @@
 ;; ── Derived constructors ──────────────────────────────────────────────
 
 (deftest literal-expands-to-core-grammar-nodes
+  ;; Balanced, not left- or right-folded (art/clz#198): AST depth O(log n)
+  ;; in string length, not O(n) — see `balanced-cat`.
   (let [g (compile-grammar (literal "abc"))]
     (is (= {:tag :sequence
-            :children [{:tag :sequence
-                        :children [{:tag :terminal :value "a"}
-                                   {:tag :terminal :value "b"}]}
-                       {:tag :terminal :value "c"}]}
+            :children [{:tag :terminal :value "a"}
+                       {:tag :sequence
+                        :children [{:tag :terminal :value "b"}
+                                   {:tag :terminal :value "c"}]}]}
            (parse g "abc")))
     (is (nil? (parse g "ab")))))
 
@@ -264,11 +266,11 @@
   (let [g (compile-grammar (literal "aé漢𝄞"))]
     (is (= {:tag :sequence
             :children [{:tag :sequence
-                        :children [{:tag :sequence
-                                    :children [{:tag :terminal :value "a"}
-                                               {:tag :terminal :value "é"}]}
-                                   {:tag :terminal :value "漢"}]}
-                       {:tag :terminal :value "𝄞"}]}
+                        :children [{:tag :terminal :value "a"}
+                                   {:tag :terminal :value "é"}]}
+                       {:tag :sequence
+                        :children [{:tag :terminal :value "漢"}
+                                   {:tag :terminal :value "𝄞"}]}]}
            (parse g "aé漢𝄞")))))
 
 (deftest repetition-counts-astral-scalars-not-code-units
