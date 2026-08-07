@@ -1,0 +1,398 @@
+(ns corevector.parsers.derivative-test
+  (:refer-clojure :exclude [empty sequence])
+  (:require [clojure.test :refer [deftest is]]
+            [corevector.parsers.derivative
+             :refer [epsilon empty terminal sequence choice zero-or-more
+                     recursive reference literal optional one-or-more
+                     compile-grammar parse]]))
+
+;; Grammars stay shallow on purpose: clz's stack ceiling makes long flat
+;; literal/sequence chains crash the process (art/clz#198, fixed in a later
+;; stage), so no literal here exceeds eight scalars.
+
+(defn- ex-data-of [f]
+  (try (f) nil
+       (catch Exception e (ex-data e))))
+
+;; ── Terminals ─────────────────────────────────────────────────────────
+
+(deftest terminal-accepts-its-scalar
+  (let [g (compile-grammar (terminal "a"))]
+    (is (= {:tag :terminal :value "a"} (parse g "a")))))
+
+(deftest terminal-rejects-other-input
+  (let [g (compile-grammar (terminal "a"))]
+    (is (nil? (parse g "b")))
+    (is (nil? (parse g "")))
+    (is (nil? (parse g "aa")))))
+
+;; ── Epsilon and empty ─────────────────────────────────────────────────
+
+(deftest epsilon-accepts-only-empty-input
+  (let [g (compile-grammar (epsilon))]
+    (is (= {:tag :epsilon} (parse g "")))
+    (is (nil? (parse g "a")))))
+
+(deftest empty-accepts-nothing
+  (let [g (compile-grammar (empty))]
+    (is (nil? (parse g "")))
+    (is (nil? (parse g "a")))))
+
+;; ── Sequence ──────────────────────────────────────────────────────────
+
+(deftest sequence-preserves-binary-topology
+  (let [g (compile-grammar (sequence (terminal "a") (terminal "b")))]
+    (is (= {:tag :sequence
+            :children [{:tag :terminal :value "a"}
+                       {:tag :terminal :value "b"}]}
+           (parse g "ab")))
+    (is (nil? (parse g "a")))
+    (is (nil? (parse g "ba")))))
+
+(deftest nested-sequence-stays-nested
+  (let [g (compile-grammar (sequence (sequence (terminal "a") (terminal "b"))
+                                     (terminal "c")))]
+    (is (= {:tag :sequence
+            :children [{:tag :sequence
+                        :children [{:tag :terminal :value "a"}
+                                   {:tag :terminal :value "b"}]}
+                       {:tag :terminal :value "c"}]}
+           (parse g "abc")))))
+
+;; ── Choice ────────────────────────────────────────────────────────────
+
+(deftest choice-records-the-taken-branch
+  (let [g (compile-grammar (choice (terminal "a") (terminal "b")))]
+    (is (= {:tag :choice :branch :left :child {:tag :terminal :value "a"}}
+           (parse g "a")))
+    (is (= {:tag :choice :branch :right :child {:tag :terminal :value "b"}}
+           (parse g "b")))
+    (is (nil? (parse g "c")))))
+
+(deftest nested-choices-remain-visible
+  (let [g (compile-grammar (choice (terminal "a")
+                                   (choice (terminal "b") (terminal "c"))))]
+    (is (= {:tag :choice :branch :right
+            :child {:tag :choice :branch :right
+                    :child {:tag :terminal :value "c"}}}
+           (parse g "c")))))
+
+;; ── Repetition ────────────────────────────────────────────────────────
+
+(deftest zero-or-more-of-nothing-is-an-empty-child-vector
+  (let [g (compile-grammar (zero-or-more (terminal "a")))]
+    (is (= {:tag :zero-or-more :children []} (parse g "")))))
+
+(deftest zero-or-more-records-one-child-per-iteration-in-input-order
+  (let [g (compile-grammar (zero-or-more (choice (terminal "a") (terminal "b"))))]
+    (is (= {:tag :zero-or-more
+            :children [{:tag :choice :branch :left :child {:tag :terminal :value "a"}}
+                       {:tag :choice :branch :right :child {:tag :terminal :value "b"}}
+                       {:tag :choice :branch :left :child {:tag :terminal :value "a"}}]}
+           (parse g "aba")))))
+
+(deftest zero-or-more-handles-moderate-repetition
+  (let [g (compile-grammar (zero-or-more (terminal "a")))
+        tree (parse g (apply str (repeat 60 "a")))]
+    (is (= :zero-or-more (:tag tree)))
+    (is (= 60 (count (:children tree))))
+    (is (= [{:tag :terminal :value "a"}] (distinct (:children tree))))))
+
+;; ── Recursion ─────────────────────────────────────────────────────────
+
+(def right-recursive
+  ;; L -> a L | b
+  (recursive :L (choice (sequence (terminal "a") (reference :L))
+                        (terminal "b"))))
+
+(deftest recursion-wraps-every-expansion-in-a-labelled-nonterminal
+  (let [g (compile-grammar right-recursive)]
+    (is (= {:tag :nonterminal :label :L
+            :child {:tag :choice :branch :right
+                    :child {:tag :terminal :value "b"}}}
+           (parse g "b")))
+    (is (= {:tag :nonterminal :label :L
+            :child {:tag :choice :branch :left
+                    :child {:tag :sequence
+                            :children [{:tag :terminal :value "a"}
+                                       {:tag :nonterminal :label :L
+                                        :child {:tag :choice :branch :right
+                                                :child {:tag :terminal :value "b"}}}]}}}
+           (parse g "ab")))))
+
+(deftest right-recursion-accepts-and-rejects-correctly
+  (let [g (compile-grammar right-recursive)]
+    (is (some? (parse g "aaab")))
+    (is (nil? (parse g "aaa")))
+    (is (nil? (parse g "ba")))
+    (is (nil? (parse g "")))))
+
+(def left-recursive
+  ;; E -> E + E | 1
+  (recursive :E (choice (sequence (sequence (reference :E) (terminal "+"))
+                                  (reference :E))
+                        (terminal "1"))))
+
+(deftest left-recursion-accepts-and-rejects-correctly
+  (let [g (compile-grammar left-recursive)]
+    (is (some? (parse g "1")))
+    (is (some? (parse g "1+1")))
+    (is (some? (parse g "1+1+1")))
+    (is (nil? (parse g "+1")))
+    (is (nil? (parse g "1+")))
+    (is (nil? (parse g "")))))
+
+(deftest left-recursion-associates-to-the-left
+  (let [g (compile-grammar left-recursive)
+        digit (fn [d] {:tag :nonterminal :label :E
+                       :child {:tag :choice :branch :right
+                               :child {:tag :terminal :value d}}})
+        plus (fn [l r] {:tag :nonterminal :label :E
+                        :child {:tag :choice :branch :left
+                                :child {:tag :sequence
+                                        :children [{:tag :sequence
+                                                    :children [l {:tag :terminal :value "+"}]}
+                                                   r]}}})]
+    (is (= (plus (digit "1") (digit "1")) (parse g "1+1")))
+    (is (= (plus (plus (digit "1") (digit "1")) (digit "1")) (parse g "1+1+1")))))
+
+(def mutually-recursive
+  ;; EVEN -> eps | 1 ODD ; ODD -> 1 EVEN
+  (recursive :even
+             (choice (epsilon)
+                     (sequence (terminal "1")
+                               (recursive :odd
+                                          (sequence (terminal "1")
+                                                    (reference :even)))))))
+
+(deftest mutual-recursion-alternates-labels
+  (let [g (compile-grammar mutually-recursive)]
+    (is (some? (parse g "")))
+    (is (some? (parse g "11")))
+    (is (some? (parse g "1111")))
+    (is (nil? (parse g "1")))
+    (is (nil? (parse g "111")))
+    (is (= {:tag :nonterminal :label :even
+            :child {:tag :choice :branch :right
+                    :child {:tag :sequence
+                            :children [{:tag :terminal :value "1"}
+                                       {:tag :nonterminal :label :odd
+                                        :child {:tag :sequence
+                                                :children [{:tag :terminal :value "1"}
+                                                           {:tag :nonterminal :label :even
+                                                            :child {:tag :choice :branch :left
+                                                                    :child {:tag :epsilon}}}]}}]}}}
+           (parse g "11")))))
+
+;; ── Ambiguity ─────────────────────────────────────────────────────────
+
+(def ambiguous
+  ;; S -> S S | a
+  (recursive :S (choice (sequence (reference :S) (reference :S))
+                        (terminal "a"))))
+
+(deftest ambiguity-picks-the-greatest-left-consumption-derivation
+  (let [g (compile-grammar ambiguous)
+        one {:tag :nonterminal :label :S
+             :child {:tag :choice :branch :right
+                     :child {:tag :terminal :value "a"}}}
+        pair (fn [l r] {:tag :nonterminal :label :S
+                        :child {:tag :choice :branch :left
+                                :child {:tag :sequence :children [l r]}}})]
+    (is (= one (parse g "a")))
+    (is (= (pair one one) (parse g "aa")))
+    (is (= (pair (pair one one) one) (parse g "aaa")))
+    (is (= (pair (pair (pair one one) one) one) (parse g "aaaa")))))
+
+(deftest ambiguity-resolution-is-deterministic-across-repeated-parses
+  (let [g (compile-grammar ambiguous)]
+    (is (= (parse g "aaa") (parse g "aaa")))))
+
+;; ── Derived constructors ──────────────────────────────────────────────
+
+(deftest literal-expands-to-core-grammar-nodes
+  (let [g (compile-grammar (literal "abc"))]
+    (is (= {:tag :sequence
+            :children [{:tag :sequence
+                        :children [{:tag :terminal :value "a"}
+                                   {:tag :terminal :value "b"}]}
+                       {:tag :terminal :value "c"}]}
+           (parse g "abc")))
+    (is (nil? (parse g "ab")))))
+
+(deftest literal-of-the-empty-string-is-epsilon
+  (let [g (compile-grammar (literal ""))]
+    (is (= {:tag :epsilon} (parse g "")))))
+
+(deftest optional-expands-to-a-choice-with-epsilon
+  (let [g (compile-grammar (optional (terminal "a")))]
+    (is (= {:tag :choice :branch :left :child {:tag :terminal :value "a"}}
+           (parse g "a")))
+    (is (= {:tag :choice :branch :right :child {:tag :epsilon}}
+           (parse g "")))))
+
+(deftest one-or-more-expands-to-sequence-with-zero-or-more
+  (let [g (compile-grammar (one-or-more (terminal "a")))]
+    (is (nil? (parse g "")))
+    (is (= {:tag :sequence
+            :children [{:tag :terminal :value "a"}
+                       {:tag :zero-or-more :children []}]}
+           (parse g "a")))
+    (is (= {:tag :sequence
+            :children [{:tag :terminal :value "a"}
+                       {:tag :zero-or-more :children [{:tag :terminal :value "a"}
+                                                      {:tag :terminal :value "a"}]}]}
+           (parse g "aaa")))))
+
+;; ── Unicode (art/clz#177) ─────────────────────────────────────────────
+
+(deftest terminal-matches-a-non-ascii-bmp-scalar
+  (let [g (compile-grammar (terminal "é"))]
+    (is (= {:tag :terminal :value "é"} (parse g "é")))
+    (is (nil? (parse g "e")))))
+
+(deftest terminal-matches-a-three-byte-bmp-scalar
+  (let [g (compile-grammar (terminal "漢"))]
+    (is (= {:tag :terminal :value "漢"} (parse g "漢")))))
+
+(deftest terminal-matches-an-astral-scalar
+  (let [g (compile-grammar (terminal "𝄞"))]
+    (is (= {:tag :terminal :value "𝄞"} (parse g "𝄞")))
+    (is (nil? (parse g "a")))))
+
+(deftest literal-splits-mixed-width-text-by-scalar
+  (let [g (compile-grammar (literal "aé漢𝄞"))]
+    (is (= {:tag :sequence
+            :children [{:tag :sequence
+                        :children [{:tag :sequence
+                                    :children [{:tag :terminal :value "a"}
+                                               {:tag :terminal :value "é"}]}
+                                   {:tag :terminal :value "漢"}]}
+                       {:tag :terminal :value "𝄞"}]}
+           (parse g "aé漢𝄞")))))
+
+(deftest repetition-counts-astral-scalars-not-code-units
+  (let [g (compile-grammar (zero-or-more (terminal "𝄞")))]
+    (is (= {:tag :zero-or-more
+            :children [{:tag :terminal :value "𝄞"}
+                       {:tag :terminal :value "𝄞"}]}
+           (parse g "𝄞𝄞")))))
+
+;; ── Compiled-grammar reuse (art/clz#175) ──────────────────────────────
+
+(deftest one-compiled-grammar-serves-many-parses
+  (let [g (compile-grammar (zero-or-more (terminal "a")))
+        first-run (parse g "aa")]
+    (is (= {:tag :zero-or-more :children []} (parse g "")))
+    (is (nil? (parse g "b")))
+    (is (= first-run (parse g "aa")))))
+
+;; ── invalid-grammar (art/clz#179) ─────────────────────────────────────
+
+(deftest malformed-forms-are-rejected
+  (is (= {:type :corevector.parsers.derivative/invalid-grammar
+          :reason :malformed-form
+          :form 42
+          :path []}
+         (ex-data-of (fn [] (compile-grammar 42)))))
+  (is (= :malformed-form (:reason (ex-data-of (fn [] (compile-grammar [:bogus]))))))
+  (is (= :malformed-form (:reason (ex-data-of (fn [] (compile-grammar [:sequence [:epsilon]]))))))
+  (is (= :malformed-form (:reason (ex-data-of (fn [] (compile-grammar [:epsilon :extra])))))))
+
+(deftest malformed-form-reports-the-path-to-the-offending-subexpression
+  (is (= {:type :corevector.parsers.derivative/invalid-grammar
+          :reason :malformed-form
+          :form [:nope]
+          :path [2 1]}
+         (ex-data-of (fn [] (compile-grammar (sequence (terminal "a")
+                                                       (zero-or-more [:nope]))))))))
+
+(deftest malformed-terminals-are-rejected
+  (is (= :malformed-terminal (:reason (ex-data-of (fn [] (compile-grammar (terminal "ab")))))))
+  (is (= :malformed-terminal (:reason (ex-data-of (fn [] (compile-grammar (terminal "")))))))
+  (is (= :malformed-terminal (:reason (ex-data-of (fn [] (compile-grammar (terminal 97))))))))
+
+(deftest unbound-and-out-of-scope-references-are-rejected
+  (is (= {:type :corevector.parsers.derivative/invalid-grammar
+          :reason :invalid-reference
+          :form [:reference :S]
+          :path []
+          :label :S}
+         (ex-data-of (fn [] (compile-grammar (reference :S))))))
+  (is (= :invalid-reference
+         (:reason (ex-data-of (fn [] (compile-grammar
+                                      (sequence (recursive :S (terminal "a"))
+                                                (reference :S))))))))
+  (is (= :invalid-reference
+         (:reason (ex-data-of (fn [] (compile-grammar
+                                      (recursive :S (recursive :S (terminal "a"))))))))))
+
+(deftest unreachable-choice-branches-are-rejected
+  (is (= :unreachable-branch
+         (:reason (ex-data-of (fn [] (compile-grammar (choice (empty) (terminal "a"))))))))
+  (is (= :unreachable-branch
+         (:reason (ex-data-of (fn [] (compile-grammar
+                                      (choice (terminal "a")
+                                              (sequence (empty) (terminal "b")))))))))
+  (is (= :unreachable-branch
+         (:reason (ex-data-of (fn [] (compile-grammar
+                                      (choice (terminal "a")
+                                              (recursive :S (reference :S))))))))))
+
+(deftest repetition-of-a-nullable-grammar-is-rejected
+  (is (= :nullable-repetition
+         (:reason (ex-data-of (fn [] (compile-grammar (zero-or-more (epsilon))))))))
+  (is (= :nullable-repetition
+         (:reason (ex-data-of (fn [] (compile-grammar (zero-or-more (optional (terminal "a")))))))))
+  (is (= :nullable-repetition
+         (:reason (ex-data-of (fn [] (compile-grammar (zero-or-more (zero-or-more (terminal "a"))))))))))
+
+(deftest excessively-nested-grammars-are-rejected-at-compile-time
+  (let [deep (reduce (fn [acc _] (sequence acc (terminal "a")))
+                     (terminal "a")
+                     (range 40))
+        data (ex-data-of (fn [] (compile-grammar deep)))]
+    (is (= :corevector.parsers.derivative/invalid-grammar (:type data)))
+    (is (= :excessive-nesting-depth (:reason data)))
+    (is (= 41 (:depth data)))
+    (is (= 20 (:max-depth data)))))
+
+(deftest legal-nullable-recursion-still-compiles
+  (is (some? (compile-grammar mutually-recursive)))
+  (is (some? (compile-grammar left-recursive))))
+
+;; ── state-limit-exceeded (art/clz#179) ────────────────────────────────
+
+(deftest a-runaway-step-trips-the-state-limit
+  (let [g (compile-grammar (zero-or-more (terminal "a")))
+        data (ex-data-of (fn [] (parse g "aaa" {:max-states 3})))]
+    (is (= :corevector.parsers.derivative/state-limit-exceeded (:type data)))
+    (is (= 3 (:max-states data)))
+    (is (= 4 (:states-allocated data)))
+    (is (= 0 (:step data)))))
+
+(deftest the-state-limit-is-per-step-not-cumulative
+  (let [g (compile-grammar (zero-or-more (terminal "a")))]
+    (is (some? (parse g (apply str (repeat 40 "a")) {:max-states 40})))))
+
+;; ── invalid-options (art/clz#179) ─────────────────────────────────────
+
+(deftest malformed-option-maps-are-rejected
+  (is (= {:type :corevector.parsers.derivative/invalid-options
+          :reason :non-integer
+          :option :max-states
+          :value :lots}
+         (ex-data-of (fn [] (parse (compile-grammar (terminal "a")) "a" {:max-states :lots})))))
+  (is (= :non-positive
+         (:reason (ex-data-of (fn [] (parse (compile-grammar (terminal "a")) "a" {:max-states 0}))))))
+  (is (= {:type :corevector.parsers.derivative/invalid-options
+          :reason :unknown-key
+          :option :max-nodes
+          :value 5}
+         (ex-data-of (fn [] (parse (compile-grammar (terminal "a")) "a" {:max-nodes 5}))))))
+
+(deftest omitting-options-uses-the-default-limit
+  (let [g (compile-grammar (terminal "a"))]
+    (is (= {:tag :terminal :value "a"} (parse g "a")))
+    (is (= {:tag :terminal :value "a"} (parse g "a" {})))
+    (is (= {:tag :terminal :value "a"} (parse g "a" {:max-states 10000})))))

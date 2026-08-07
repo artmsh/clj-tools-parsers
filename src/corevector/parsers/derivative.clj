@@ -1,0 +1,544 @@
+(ns corevector.parsers.derivative
+  "Portable Brzozowski-derivative parser engine.
+
+   Runs unmodified on JVM Clojure, Babashka and clz. No dependencies beyond
+   `clojure.core`, no atoms, no mutable refs: a compiled grammar is an
+   integer-id node pool (an immutable map) and every derivative step threads
+   its state through return values.
+
+   Grammar expressions are canonical EDN vectors (art/clz#175):
+
+     [:epsilon]  [:empty]  [:terminal scalar]  [:sequence left right]
+     [:choice left right]  [:zero-or-more grammar]
+     [:recursive label body]  [:reference label]
+
+   `parse` returns an immutable EDN derivation tree (art/clz#176) or `nil`
+   for rejection."
+  (:refer-clojure :exclude [empty sequence]))
+
+;; ── Error types (art/clz#179) ─────────────────────────────────────────
+;; Spelled out in full, never via `::` — clz's auto-resolved-keyword reader
+;; does not qualify to the enclosing namespace (art/clz#201).
+
+(def ^:private invalid-grammar-type
+  :corevector.parsers.derivative/invalid-grammar)
+
+(def ^:private state-limit-type
+  :corevector.parsers.derivative/state-limit-exceeded)
+
+(def ^:private invalid-options-type
+  :corevector.parsers.derivative/invalid-options)
+
+;; Docstrings go in comments, never in a `def` form: clz's `def` has no
+;; docstring arity and silently binds the string as the value.
+
+;; Grammar-pool node allocations permitted per derivative step.
+(def default-max-states 10000)
+
+;; Ceiling on a grammar expression's static AST nesting.
+;;
+;; Calibrated against clz, whose `StackOverflow` aborts the process past any
+;; `catch`: the engine's own native recursion tracks grammar nesting, so a
+;; deeper grammar would crash rather than throw. Rejecting at compile time
+;; turns that into a portable, catchable error (art/clz#179).
+;;
+;; Measured on clz: a left-nested `sequence` spine survives depth 47 against
+;; one input scalar and fails at 48; `(literal (apply str (repeat n "a")))`
+;; parsed against its own text survives n = 24 and fails at 26. 20 sits under
+;; both with margin.
+;;
+;; The input-length axis is a separate, unfixed constraint (art/clz#198): a
+;; grammar that is both deep and nullable-heavy can still exhaust the stack on
+;; multi-scalar input regardless of this ceiling.
+(def max-grammar-depth 20)
+
+(defn- throw-invalid-grammar [reason form path extra]
+  (throw (ex-info (str "compile-grammar: invalid grammar (" reason ")")
+                  (merge {:type invalid-grammar-type
+                          :reason reason
+                          :form form
+                          :path path}
+                         extra))))
+
+;; ── Grammar constructors ──────────────────────────────────────────────
+
+(defn epsilon
+  "Grammar matching the empty input."
+  []
+  [:epsilon])
+
+(defn empty
+  "Grammar matching nothing at all."
+  []
+  [:empty])
+
+(defn terminal
+  "Grammar matching exactly `scalar`, a one-Unicode-scalar string."
+  [scalar]
+  [:terminal scalar])
+
+(defn sequence
+  "Grammar matching `left` followed by `right`."
+  [left right]
+  [:sequence left right])
+
+(defn choice
+  "Grammar matching `left` or `right`."
+  [left right]
+  [:choice left right])
+
+(defn zero-or-more
+  "Grammar matching `grammar` repeated zero or more times."
+  [grammar]
+  [:zero-or-more grammar])
+
+(defn recursive
+  "Grammar binding `label` to `body`; `body` may refer to itself via
+   `(reference label)`."
+  [label body]
+  [:recursive label body])
+
+(defn reference
+  "Occurrence of the enclosing `recursive` binder named `label`."
+  [label]
+  [:reference label])
+
+;; ── Unicode scalar decoding (art/clz#177) ─────────────────────────────
+;; JVM/bb strings are UTF-16 (`nth` is code-unit indexed, astral scalars
+;; arrive as a surrogate pair); clz strings are UTF-8 (`nth` is byte
+;; indexed, astral scalars decode in one call). `(count (str c))` is the
+;; native step width on both. Decoding yields one-scalar strings, so
+;; nothing downstream touches char literals or raw string walking.
+
+(defn- decode-scalars [s]
+  (let [n (count s)]
+    (loop [i 0 acc []]
+      (if (>= i n)
+        acc
+        (let [c (nth s i)
+              cp (int c)]
+          (if (and (>= cp 55296) (<= cp 56319))
+            (recur (+ i 2) (conj acc (subs s i (+ i 2))))
+            (let [step (count (str c))]
+              (recur (+ i step) (conj acc (subs s i (+ i step)))))))))))
+
+(defn- one-scalar-string? [x]
+  (and (string? x) (= 1 (count (decode-scalars x)))))
+
+;; ── Derived constructors ──────────────────────────────────────────────
+
+(defn literal
+  "Grammar matching the string `s`, one terminal per Unicode scalar."
+  [s]
+  (let [scalars (decode-scalars s)]
+    (if (empty? scalars)
+      (epsilon)
+      (reduce (fn [acc c] (sequence acc (terminal c)))
+              (terminal (first scalars))
+              (rest scalars)))))
+
+(defn optional
+  "Grammar matching `grammar` or the empty input."
+  [grammar]
+  (choice grammar (epsilon)))
+
+(defn one-or-more
+  "Grammar matching `grammar` repeated one or more times."
+  [grammar]
+  (sequence grammar (zero-or-more grammar)))
+
+;; ── Node pool ─────────────────────────────────────────────────────────
+
+(defn- add-node [ctx node]
+  (let [id (:next-id ctx)
+        ctx' (-> ctx (update :pool assoc id node) (update :next-id inc))
+        limit (:max-states ctx')]
+    (when limit
+      (let [allocated (- (:next-id ctx') (:step-start-id ctx'))]
+        (when (> allocated limit)
+          (throw (ex-info "parse: state limit exceeded"
+                          {:type state-limit-type
+                           :states-allocated allocated
+                           :max-states limit
+                           :step (:step ctx')})))))
+    [ctx' id]))
+
+;; A placeholder's simplified result can itself be another still-open
+;; placeholder, so finalizing by copying content bakes in a stale snapshot.
+;; Placeholders finalize as `:alias` indirections resolved at read time.
+(defn- resolve-id [pool id]
+  (let [n (get pool id)]
+    (if (= (first n) :alias) (recur pool (second n)) id)))
+
+(defn- node-of [pool id] (get pool (resolve-id pool id)))
+(defn- tag-of [pool id] (first (node-of pool id)))
+
+;; ── Static analysis over the pool ─────────────────────────────────────
+
+(defn- nullable-of [pool nullable id]
+  (let [node (node-of pool id)]
+    (case (first node)
+      :epsilon true
+      :eps-tree true
+      :zero-or-more true
+      :sequence (let [[_ l r] node] (and (get nullable l false) (get nullable r false)))
+      :choice (let [[_ l r] node] (or (get nullable l false) (get nullable r false)))
+      :merge (let [[_ l r] node] (or (get nullable l false) (get nullable r false)))
+      :star-cons (let [[_ l r] node] (and (get nullable l false) (get nullable r false)))
+      :recursive (let [[_ _ body] node] (get nullable body false))
+      :nonterminal-cont (let [[_ _ body] node] (get nullable body false))
+      :reference (let [[_ _ target] node] (get nullable target false))
+      false)))
+
+;; Least fixed point from `false`: a cycle reachable without consuming a
+;; scalar stays non-nullable.
+(defn- lfp-nullable [pool next-id init]
+  (loop [nullable init]
+    (let [[nullable' changed?]
+          (reduce (fn [[nul ch] id]
+                    (let [old (get nul id false)
+                          new (nullable-of pool nul id)]
+                      (if (not= old new) [(assoc nul id new) true] [nul ch])))
+                  [nullable false]
+                  (range next-id))]
+      (if changed? (recur nullable') nullable'))))
+
+(defn- empty-language-of [pool empties id]
+  (let [node (node-of pool id)]
+    (case (first node)
+      :empty true
+      :epsilon false
+      :terminal false
+      :zero-or-more false
+      :sequence (let [[_ l r] node] (or (get empties l true) (get empties r true)))
+      :choice (let [[_ l r] node] (and (get empties l true) (get empties r true)))
+      :recursive (let [[_ _ body] node] (get empties body true))
+      :reference (let [[_ _ target] node] (get empties target true))
+      true)))
+
+;; Greatest fixed point from `true`: a nonterminal that can only reach
+;; itself matches nothing, so it is an empty language.
+(defn- gfp-empty-language [pool next-id]
+  (loop [empties (reduce (fn [m id] (assoc m id true)) {} (range next-id))]
+    (let [[empties' changed?]
+          (reduce (fn [[em ch] id]
+                    (let [old (get em id true)
+                          new (empty-language-of pool em id)]
+                      (if (not= old new) [(assoc em id new) true] [em ch])))
+                  [empties false]
+                  (range next-id))]
+      (if changed? (recur empties') empties'))))
+
+;; ── compile-grammar ───────────────────────────────────────────────────
+
+(def ^:private grammar-tags
+  {:epsilon 1 :empty 1 :terminal 2 :sequence 3 :choice 3
+   :zero-or-more 2 :recursive 3 :reference 2})
+
+;; Walked with an explicit stack, never native recursion: this check exists
+;; precisely to keep a pathologically deep grammar from overflowing the
+;; stack before it can be rejected.
+(defn- expression-depth [expr]
+  (loop [stack [[expr 1]] deepest 0]
+    (if (empty? stack)
+      deepest
+      (let [[form d] (peek stack)
+            rest-stack (pop stack)]
+        (if (vector? form)
+          (recur (reduce (fn [s child] (if (vector? child) (conj s [child (inc d)]) s))
+                         rest-stack
+                         form)
+                 (max deepest d))
+          (recur rest-stack deepest))))))
+
+(defn- check-depth [expr]
+  (let [d (expression-depth expr)]
+    (when (> d max-grammar-depth)
+      (throw-invalid-grammar :excessive-nesting-depth expr []
+                             {:depth d :max-depth max-grammar-depth}))))
+
+(defn- intern-node
+  "Validate `form` and intern it into `ctx`'s pool. Returns [ctx id].
+   Recursion here is bounded by `max-grammar-depth`, checked beforehand."
+  [ctx scope form path]
+  (when-not (and (vector? form)
+                 (seq form)
+                 (contains? grammar-tags (first form)))
+    (throw-invalid-grammar :malformed-form form path {}))
+  (let [[tag a b] form]
+    (when-not (= (count form) (get grammar-tags tag))
+      (throw-invalid-grammar :malformed-form form path {}))
+    (let [remember (fn [c id] (update c :sources assoc id [form path]))]
+      (case tag
+        :epsilon (let [[c id] (add-node ctx [:epsilon])] [(remember c id) id])
+        :empty (let [[c id] (add-node ctx [:empty])] [(remember c id) id])
+        :terminal (do
+                    (when-not (one-scalar-string? a)
+                      (throw-invalid-grammar :malformed-terminal form path {}))
+                    (let [[c id] (add-node ctx [:terminal a])] [(remember c id) id]))
+        :sequence (let [[c1 l] (intern-node ctx scope a (conj path 1))
+                        [c2 r] (intern-node c1 scope b (conj path 2))
+                        [c3 id] (add-node c2 [:sequence l r])]
+                    [(remember c3 id) id])
+        :choice (let [[c1 l] (intern-node ctx scope a (conj path 1))
+                      [c2 r] (intern-node c1 scope b (conj path 2))
+                      [c3 id] (add-node c2 [:choice l r])]
+                  [(remember c3 id) id])
+        :zero-or-more (let [[c1 body] (intern-node ctx scope a (conj path 1))
+                            [c2 id] (add-node c1 [:zero-or-more body])]
+                        [(remember c2 id) id])
+        :recursive (do
+                     (when-not (keyword? a)
+                       (throw-invalid-grammar :malformed-form form path {}))
+                     (when (contains? scope a)
+                       (throw-invalid-grammar :invalid-reference form path {:label a}))
+                     (let [[c1 id] (add-node ctx [:pending])
+                           [c2 body] (intern-node c1 (assoc scope a id) b (conj path 2))
+                           c3 (update c2 :pool assoc id [:recursive a body])]
+                       [(remember c3 id) id]))
+        :reference (do
+                     (when-not (keyword? a)
+                       (throw-invalid-grammar :malformed-form form path {}))
+                     (let [target (get scope a)]
+                       (when (nil? target)
+                         (throw-invalid-grammar :invalid-reference form path {:label a}))
+                       (let [[c id] (add-node ctx [:reference a target])]
+                         [(remember c id) id])))))))
+
+(defn- check-language-invariants [ctx nullable empties]
+  (let [pool (:pool ctx)
+        sources (:sources ctx)]
+    (doseq [id (range (:next-id ctx))]
+      (let [node (get pool id)
+            [form path] (get sources id)]
+        (when form
+          (case (first node)
+            :zero-or-more (let [[_ body] node]
+                            (when (get nullable body false)
+                              (throw-invalid-grammar :nullable-repetition form path {})))
+            :choice (let [[_ l r] node]
+                      (when (or (get empties l true) (get empties r true))
+                        (throw-invalid-grammar :unreachable-branch form path {})))
+            nil))))))
+
+(defn compile-grammar
+  "Validate a grammar expression and compile it to an opaque, immutable,
+   reusable grammar value. Throws `ex-info` of type
+   `:corevector.parsers.derivative/invalid-grammar` on any rejection."
+  [expr]
+  (check-depth expr)
+  (let [ctx0 {:pool {} :next-id 0 :sources {}}
+        [ctx1 empty-id] (add-node ctx0 [:empty])
+        [ctx2 root] (intern-node ctx1 {} expr [])
+        pool (:pool ctx2)
+        next-id (:next-id ctx2)
+        nullable (lfp-nullable pool next-id {})
+        empties (gfp-empty-language pool next-id)]
+    (check-language-invariants ctx2 nullable empties)
+    {:pool pool
+     :next-id next-id
+     :root root
+     :empty-id empty-id
+     :nullable nullable}))
+
+;; ── Derivative step ───────────────────────────────────────────────────
+;; Every value below is an immutable map/vector. `derive1` threads `state`
+;; through each recursive call and returns [state' result-id].
+
+(defn- nullable? [state id] (get (:nullable state) id false))
+
+;; Simplification may only ever prune a node whose language is empty. It must
+;; never replace a live `:choice` or `:sequence` with one of its children:
+;; those two nodes are part of the public tree contract (art/clz#176), and a
+;; surviving branch still has to record which branch it was. `:merge` is
+;; internal and never reaches the output tree, so it may collapse freely.
+(defn- simplify [state id]
+  (let [pool (:pool state)
+        tg (fn [i] (tag-of pool i))]
+    (case (tg id)
+      :choice (let [[_ l r] (node-of pool id)]
+                (if (and (= (tg l) :empty) (= (tg r) :empty)) (:empty-id state) id))
+      :merge (let [[_ l r] (node-of pool id)]
+               (cond (= (tg l) :empty) r
+                     (= (tg r) :empty) l
+                     (= l r) l
+                     :else id))
+      :sequence (let [[_ l r] (node-of pool id)]
+                  (if (or (= (tg l) :empty) (= (tg r) :empty)) (:empty-id state) id))
+      :star-cons (let [[_ l r] (node-of pool id)]
+                   (if (or (= (tg l) :empty) (= (tg r) :empty)) (:empty-id state) id))
+      id)))
+
+(declare delta)
+(declare derive1)
+
+(defn- derive-inner [state id scalar]
+  (let [node (node-of (:pool state) id)
+        empty-id (:empty-id state)]
+    (case (first node)
+      :terminal (let [[_ s] node]
+                  (if (= s scalar)
+                    (add-node state [:eps-tree {:tag :terminal :value scalar}])
+                    [state empty-id]))
+      :sequence (let [[_ l r] node
+                      [state1 dl] (derive1 state l scalar)]
+                  (if (nullable? state l)
+                    (let [[state2 left-branch] (add-node state1 [:sequence dl r])
+                          [state3 eps-l] (add-node state2 [:eps-tree (delta state1 l)])
+                          [state4 dr] (derive1 state3 r scalar)
+                          [state5 right-branch] (add-node state4 [:sequence eps-l dr])]
+                      (add-node state5 [:merge left-branch right-branch]))
+                    (add-node state1 [:sequence dl r])))
+      :choice (let [[_ l r] node
+                    [state1 dl] (derive1 state l scalar)
+                    [state2 dr] (derive1 state1 r scalar)]
+                (add-node state2 [:choice dl dr]))
+      :merge (let [[_ l r] node
+                   [state1 dl] (derive1 state l scalar)
+                   [state2 dr] (derive1 state1 r scalar)]
+               (add-node state2 [:merge dl dr]))
+      :zero-or-more (let [[_ body] node
+                          [state1 db] (derive1 state body scalar)]
+                      (add-node state1 [:star-cons db id]))
+      :star-cons (let [[_ l r] node
+                       [state1 dl] (derive1 state l scalar)]
+                   (if (nullable? state l)
+                     (let [[state2 left-branch] (add-node state1 [:star-cons dl r])
+                           [state3 eps-l] (add-node state2 [:eps-tree (delta state1 l)])
+                           [state4 dr] (derive1 state3 r scalar)
+                           [state5 right-branch] (add-node state4 [:star-cons eps-l dr])]
+                       (add-node state5 [:merge left-branch right-branch]))
+                     (add-node state1 [:star-cons dl r])))
+      :recursive (let [[_ label body] node
+                       [state1 d] (derive1 state body scalar)]
+                   (add-node state1 [:nonterminal-cont label d]))
+      :nonterminal-cont (let [[_ label body] node
+                              [state1 d] (derive1 state body scalar)]
+                          (add-node state1 [:nonterminal-cont label d]))
+      :reference (let [[_ _ target] node]
+                   (derive1 state target scalar))
+      [state empty-id])))
+
+;; Knot-tying: a memo slot is reserved before recursing on EVERY call, not
+;; only at `:recursive` nodes — a left-recursive grammar's derivative
+;; becomes a cyclic pool graph reachable through ordinary
+;; `:choice`/`:sequence`/`:merge` nodes on later steps. The placeholder tag
+;; must be one `simplify` treats as opaque, or a still-being-computed
+;; branch gets pruned as if it were `:empty`.
+(defn- derive1 [state id scalar]
+  (let [cached (get (:memo state) [id scalar])]
+    (if cached
+      [state cached]
+      (case (tag-of (:pool state) id)
+        ;; Leaves can never participate in a cycle: skip the reservation
+        ;; so they do not inflate the per-step allocation count.
+        (:empty :epsilon :eps-tree :pending) (derive-inner state id scalar)
+        (let [[state0 placeholder] (add-node state [:pending])
+              state1 (assoc-in state0 [:memo [id scalar]] placeholder)
+              [state2 result] (derive-inner state1 id scalar)
+              simplified (simplify state2 result)
+              state3 (update state2 :pool assoc placeholder [:alias simplified])]
+          [state3 placeholder])))))
+
+;; ── Tree extraction ───────────────────────────────────────────────────
+;; Only ever called on a nullable node. The star/merge chain is walked
+;; iteratively: its length tracks repetitions matched (i.e. input length),
+;; not grammar size, and plain recursion overflows clz's frame ceiling.
+
+(defn- delta-star-chain [state id]
+  (loop [cur id items []]
+    (let [node (node-of (:pool state) cur)]
+      (case (first node)
+        :zero-or-more {:tag :zero-or-more :children items}
+        :star-cons (let [[_ l r] node] (recur r (conj items (delta state l))))
+        :merge (let [[_ l r] node] (recur (if (nullable? state l) l r) items))
+        (throw (ex-info "delta: unexpected tag on repetition chain"
+                        {:id cur :tag (first node)}))))))
+
+(defn- delta [state id]
+  (let [node (node-of (:pool state) id)]
+    (case (first node)
+      :epsilon {:tag :epsilon}
+      :eps-tree (second node)
+      :sequence (let [[_ l r] node]
+                  {:tag :sequence :children [(delta state l) (delta state r)]})
+      :choice (let [[_ l r] node]
+                (if (nullable? state l)
+                  {:tag :choice :branch :left :child (delta state l)}
+                  {:tag :choice :branch :right :child (delta state r)}))
+      :merge (let [[_ l r] node]
+               (if (nullable? state l) (delta state l) (delta state r)))
+      :zero-or-more {:tag :zero-or-more :children []}
+      :star-cons (delta-star-chain state id)
+      :recursive (let [[_ label body] node]
+                   {:tag :nonterminal :label label :child (delta state body)})
+      :nonterminal-cont (let [[_ label body] node]
+                          {:tag :nonterminal :label label :child (delta state body)})
+      :reference (let [[_ _ target] node] (delta state target))
+      (throw (ex-info "delta: called on a non-nullable or unknown node"
+                      {:id id :tag (first node)})))))
+
+;; ── parse ─────────────────────────────────────────────────────────────
+
+(defn- validate-options [opts]
+  (when-not (map? opts)
+    (throw (ex-info "parse: options must be a map"
+                    {:type invalid-options-type
+                     :reason :unknown-key
+                     :option opts})))
+  (doseq [k (keys opts)]
+    (when-not (= k :max-states)
+      (throw (ex-info "parse: unknown option"
+                      {:type invalid-options-type
+                       :reason :unknown-key
+                       :option k
+                       :value (get opts k)}))))
+  (when (contains? opts :max-states)
+    (let [v (get opts :max-states)]
+      (when-not (integer? v)
+        (throw (ex-info "parse: :max-states must be an integer"
+                        {:type invalid-options-type
+                         :reason :non-integer
+                         :option :max-states
+                         :value v})))
+      (when (< v 1)
+        (throw (ex-info "parse: :max-states must be positive"
+                        {:type invalid-options-type
+                         :reason :non-positive
+                         :option :max-states
+                         :value v})))))
+  (get opts :max-states default-max-states))
+
+(defn- recompute-nullable [state]
+  (assoc state :nullable
+         (lfp-nullable (:pool state) (:next-id state) (:nullable state))))
+
+(defn parse
+  "Parse `input` against a compiled grammar. Returns the canonical
+   derivation tree, or `nil` if the input is not in the grammar's language.
+
+   The 3-arity takes an options map; the only key is `:max-states`, the
+   number of grammar-pool nodes a single derivative step may allocate
+   (default 10,000). The count resets for each input Unicode scalar."
+  ([compiled input] (parse compiled input {}))
+  ([compiled input opts]
+   (let [max-states (validate-options opts)
+         scalars (decode-scalars input)
+         final (loop [state {:pool (:pool compiled)
+                             :next-id (:next-id compiled)
+                             :memo {}
+                             :nullable (:nullable compiled)
+                             :empty-id (:empty-id compiled)
+                             :current (:root compiled)
+                             :max-states max-states
+                             :step 0
+                             :step-start-id (:next-id compiled)}
+                      i 0]
+                 (if (>= i (count scalars))
+                   state
+                   (let [stepped (assoc state :step i :step-start-id (:next-id state))
+                         [state1 current] (derive1 stepped (:current stepped) (nth scalars i))]
+                     (recur (recompute-nullable (assoc state1 :current current))
+                            (inc i)))))]
+     (when (nullable? final (:current final))
+       (delta final (:current final))))))
