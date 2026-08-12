@@ -70,16 +70,16 @@
 ;; Unicode scalar" test without duplicating that decoder — an astral scalar
 ;; ("😀") counts as one on both sides.
 ;;
-;; ONE KNOWN DIVERGENCE, and it is the library's bug rather than this spec's:
-;; on an UNPAIRED HIGH surrogate ("\ud83d") `decode-scalars` does
-;; `(subs s i (+ i 2))` on a one-char string and dies with a raw
-;; StringIndexOutOfBoundsException — verified: compile-grammar, parse and
-;; literal all crash, none of them with the `ex-info` README promises for
-;; "all failures". `codePointCount` reports 1 for that string, so this
-;; predicate accepts it too. Deliberately NOT patched here: a spec that
-;; quietly rejected the input would hide a real defect in decode-scalars,
-;; and tightening it would also reject an unpaired LOW surrogate ("\udc00"),
-;; which the library does accept.
+;; UNPAIRED SURROGATES: both halves count as one scalar here, and the library
+;; now agrees. `decode-scalars` used to `(subs s i (+ i 2))` on any high
+;; surrogate, so a lone one died with a raw StringIndexOutOfBoundsException
+;; (compile-grammar, parse and literal all crashed, none with the `ex-info`
+;; the README promises for "all failures") and one followed by another
+;; character swallowed it into a bogus two-unit "scalar". Both are fixed: a
+;; high surrogate only pairs when a low surrogate actually follows, so an
+;; unpaired half decodes as a single code unit — which is what an unpaired LOW
+;; surrogate ("\udc00") always did. `codePointCount` reports 1 for either half,
+;; matching that, so this predicate needs no special case.
 (defn one-scalar-string?
   [x]
   (and (string? x)

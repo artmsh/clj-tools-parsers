@@ -116,11 +116,25 @@
       (if (>= i n)
         acc
         (let [c (nth s i)
-              cp (int c)]
-          (if (and (>= cp 55296) (<= cp 56319))
-            (recur (+ i 2) (conj acc (subs s i (+ i 2))))
-            (let [step (count (str c))]
-              (recur (+ i step) (conj acc (subs s i (+ i step)))))))))))
+              cp (int c)
+              ;; A high surrogate is half a scalar and consumes two code units
+              ;; — but ONLY when a low surrogate actually follows. That guard
+              ;; is load-bearing twice: an unpaired high surrogate at the end
+              ;; of the string used to run `subs` past the end
+              ;; (StringIndexOutOfBoundsException — a non-ex-info failure, and
+              ;; so a hole in this namespace's typed-error contract), and one
+              ;; followed by anything else used to fold that character into a
+              ;; bogus two-unit "scalar", silently losing it. Unpaired halves
+              ;; now decode as single code units, which is what an unpaired
+              ;; LOW surrogate has always done here. clz never takes this
+              ;; branch: `nth` there returns a whole decoded scalar, so `cp`
+              ;; is a code point and lone surrogates cannot be represented.
+              paired? (and (>= cp 55296) (<= cp 56319)
+                           (< (inc i) n)
+                           (let [next-cp (int (nth s (inc i)))]
+                             (and (>= next-cp 56320) (<= next-cp 57343))))
+              step (if paired? 2 (count (str c)))]
+          (recur (+ i step) (conj acc (subs s i (+ i step)))))))))
 
 (defn- one-scalar-string? [x]
   (and (string? x) (= 1 (count (decode-scalars x)))))
