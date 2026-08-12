@@ -4,11 +4,14 @@
             [corevector.parsers.derivative
              :refer [epsilon empty terminal sequence choice zero-or-more
                      recursive reference literal optional one-or-more
-                     compile-grammar parse]]))
+                     compile-grammar parse parse-stats]]))
 
-;; Grammars stay shallow on purpose: clz's stack ceiling makes long flat
-;; literal/sequence chains crash the process (art/clz#198, fixed in a later
-;; stage), so no literal here exceeds eight scalars.
+;; Grammars stay shallow through most of this file by convention, not
+;; necessity: art/clz#198 (long flat literal/sequence chains crashing clz)
+;; is fixed as of this stage — see the "long-literal gating" section below,
+;; which specifically exercises literals past #198's old ~30-40-char clz
+;; crash boundary and asserts uniform, non-StackOverflow behavior on all
+;; three runtimes (art/clz#182 §1/§6/§7).
 
 (defn- ex-data-of [f]
   (try (f) nil
@@ -464,3 +467,59 @@
     (is (= {:tag :terminal :value "a"} (parse g "a")))
     (is (= {:tag :terminal :value "a"} (parse g "a" {})))
     (is (= {:tag :terminal :value "a"} (parse g "a" {:max-states 10000})))))
+
+;; ── Long-literal gating (art/clz#182 §1/§6/§7, art/clz#198) ────────────
+;;
+;; art/clz#198 was decided release-1-blocking specifically because clz's old
+;; StackOverflow on a long flat literal was an uncatchable process-abort, a
+;; genuine cross-runtime divergence from bb/JVM's catchable state-limit
+;; exception at the same boundary — not merely a shared resource limit
+;; expressed as different numbers. These three cases are what makes that
+;; block mechanically enforced rather than memory-dependent: if a future
+;; regression reintroduces the O(n²) blowup, one of these fails loudly on
+;; all three runtimes instead of silently StackOverflowing on clz alone.
+
+(deftest a-literal-within-the-default-cap-accepts
+  (let [s (apply str (repeat 20 "a"))
+        g (compile-grammar (literal s))]
+    (is (some? (parse g s)))))
+
+(deftest a-literal-past-198s-old-crash-boundary-still-accepts
+  ;; 50 scalars is well past #198's pre-fix ~30-40-char clz StackOverflow
+  ;; boundary. Default :max-states (10000, per-step) is untouched here —
+  ;; this proves the fix, not a raised cap.
+  (let [s (apply str (repeat 50 "a"))
+        g (compile-grammar (literal s))]
+    (is (some? (parse g s)))))
+
+(deftest a-literal-past-the-state-limit-throws-uniformly-never-a-stack-overflow
+  ;; Same 50-scalar literal as above, past #198's old crash boundary, now
+  ;; combined with a deliberately tight :max-states so it trips the limit
+  ;; instead of accepting. Verified byte-identical across clz, bb, and
+  ;; clojure -M: state-limit-exceeded at step 3, 21 states allocated —
+  ;; never a StackOverflow on clz.
+  (let [s (apply str (repeat 50 "a"))
+        g (compile-grammar (literal s))
+        data (ex-data-of (fn [] (parse g s {:max-states 20})))]
+    (is (= :corevector.parsers.derivative/state-limit-exceeded (:type data)))
+    (is (= 20 (:max-states data)))
+    (is (= 21 (:states-allocated data)))
+    (is (= 3 (:step data)))))
+
+;; ── parse-stats (art/clz#195 §2) ────────────────────────────────────────
+
+(deftest parse-stats-reports-acceptance-and-pool-growth
+  (let [g (compile-grammar (literal "hello"))]
+    (is (= {:accepted true :nodes-allocated 60 :input-length 5}
+           (parse-stats g "hello")))
+    (is (= {:accepted false :nodes-allocated 59 :input-length 5}
+           (parse-stats g "hellx")))))
+
+(deftest parse-stats-enforces-max-states-exactly-like-parse
+  ;; art/clz#195's own finding: the prototype's parse-stats did NOT enforce
+  ;; the cap, and that gap is part of what let clz#198 go undetected. This
+  ;; pins that the shipped diagnostic shares parse's enforcement, not a
+  ;; separate, potentially-forgotten check.
+  (let [g (compile-grammar (literal "hello"))
+        data (ex-data-of (fn [] (parse-stats g "hello" {:max-states 1})))]
+    (is (= :corevector.parsers.derivative/state-limit-exceeded (:type data)))))

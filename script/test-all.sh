@@ -25,6 +25,10 @@ if ! echo "$clz_out" | grep -Eq '^Ran [1-9][0-9]* tests\.$' ||
 fi
 
 echo
+echo "── benchmark corpus (informational only, art/clz#195 §3) ──"
+clz -L src bench/derivative_bench.clj || true
+
+echo
 if [ "$fail" -eq 0 ]; then
   echo "all runtimes green"
 else

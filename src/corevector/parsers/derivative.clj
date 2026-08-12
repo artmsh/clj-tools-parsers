@@ -581,6 +581,31 @@
          (lfp-nullable (:pool state) (:next-id state) (:nullable state)
                        (:step-start-id state))))
 
+(defn- run-derivation
+  "Shared derivative loop for `parse` and `parse-stats`: threads state one
+   input Unicode scalar at a time, enforcing `:max-states` identically for
+   both callers (the check lives inside node allocation itself, so any
+   caller sharing this loop gets it for free — see art/clz#179's
+   per-step-not-cumulative decision). Returns the final threaded state;
+   callers derive their own return shape from it."
+  [compiled scalars max-states]
+  (loop [state {:pool (:pool compiled)
+                :next-id (:next-id compiled)
+                :memo {}
+                :nullable (:nullable compiled)
+                :empty-id (:empty-id compiled)
+                :current (:root compiled)
+                :max-states max-states
+                :step 0
+                :step-start-id (:next-id compiled)}
+         i 0]
+    (if (>= i (count scalars))
+      state
+      (let [stepped (assoc state :step i :step-start-id (:next-id state))
+            [state1 current] (derive1 stepped (:current stepped) (nth scalars i))]
+        (recur (recompute-nullable (assoc state1 :current current))
+               (inc i))))))
+
 (defn parse
   "Parse `input` against a compiled grammar. Returns the canonical
    derivation tree, or `nil` if the input is not in the grammar's language.
@@ -592,21 +617,28 @@
   ([compiled input opts]
    (let [max-states (validate-options opts)
          scalars (decode-scalars input)
-         final (loop [state {:pool (:pool compiled)
-                             :next-id (:next-id compiled)
-                             :memo {}
-                             :nullable (:nullable compiled)
-                             :empty-id (:empty-id compiled)
-                             :current (:root compiled)
-                             :max-states max-states
-                             :step 0
-                             :step-start-id (:next-id compiled)}
-                      i 0]
-                 (if (>= i (count scalars))
-                   state
-                   (let [stepped (assoc state :step i :step-start-id (:next-id state))
-                         [state1 current] (derive1 stepped (:current stepped) (nth scalars i))]
-                     (recur (recompute-nullable (assoc state1 :current current))
-                            (inc i)))))]
+         final (run-derivation compiled scalars max-states)]
      (when (nullable? final (:current final))
        (delta final (:current final))))))
+
+(defn parse-stats
+  "Like `parse`, but returns a diagnostic map instead of the derivation
+   tree: `{:accepted :nodes-allocated :input-length}`. `:nodes-allocated`
+   is the grammar-pool growth across the whole parse (compiled grammar's
+   `:next-id` to the final state's), not the per-step count `:max-states`
+   bounds — a cheap, publishable performance number (art/clz#195 §2).
+
+   Enforces `:max-states` exactly like `parse` (same default, same
+   override, same `state-limit-exceeded` on an input `parse` would also
+   reject) by sharing `parse`'s derivation loop rather than re-deriving:
+   this diagnostic must never silently succeed past a cap `parse` enforces
+   (art/clz#195's own finding — the prototype's `parse-stats` didn't do
+   this, and the gap is part of what let clz#198 go undetected)."
+  ([compiled input] (parse-stats compiled input {}))
+  ([compiled input opts]
+   (let [max-states (validate-options opts)
+         scalars (decode-scalars input)
+         final (run-derivation compiled scalars max-states)]
+     {:accepted (boolean (nullable? final (:current final)))
+      :nodes-allocated (- (:next-id final) (:next-id compiled))
+      :input-length (count scalars)})))
