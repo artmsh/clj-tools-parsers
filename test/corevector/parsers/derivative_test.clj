@@ -399,12 +399,12 @@
 (deftest excessively-nested-grammars-are-rejected-at-compile-time
   (let [deep (reduce (fn [acc _] (sequence acc (terminal "a")))
                      (terminal "a")
-                     (range 40))
+                     (range 5000))
         data (ex-data-of (fn [] (compile-grammar deep)))]
     (is (= :corevector.parsers.derivative/invalid-grammar (:type data)))
     (is (= :excessive-nesting-depth (:reason data)))
-    (is (= 41 (:depth data)))
-    (is (= 20 (:max-depth data)))))
+    (is (= 5001 (:depth data)))
+    (is (= 5000 (:max-depth data)))))
 
 (deftest legal-nullable-recursion-still-compiles
   (is (some? (compile-grammar mutually-recursive)))

@@ -42,15 +42,24 @@
 ;; deeper grammar would crash rather than throw. Rejecting at compile time
 ;; turns that into a portable, catchable error (art/clz#179).
 ;;
-;; Measured on clz: a left-nested `sequence` spine survives depth 47 against
-;; one input scalar and fails at 48; `(literal (apply str (repeat n "a")))`
-;; parsed against its own text survives n = 24 and fails at 26. 20 sits under
-;; both with margin.
+;; Recalibrated for art/clz#210 (VM frame ceiling 256 -> 32768): a left-nested
+;; `sequence` spine, measured with `intern-node`'s real per-frame cost (not a
+;; synthetic proxy), survives depth 11912 and fails at 11913. 5000 sits under
+;; that with ~2.4x margin, comparable in proportion to the original 20-vs-47
+;; calibration.
 ;;
-;; The input-length axis is a separate, unfixed constraint (art/clz#198): a
-;; grammar that is both deep and nullable-heavy can still exhaust the stack on
-;; multi-scalar input regardless of this ceiling.
-(def max-grammar-depth 20)
+;; The literal-self-match axis from the original calibration
+;; (`(literal (apply str (repeat n "a")))`) no longer applies: since #198's
+;; fix, `literal` builds a balanced tree (`balanced-cat`), so its AST depth is
+;; O(log n), not O(n) — confirmed compiling at n=5000 (depth ~13) against even
+;; the *old* ceiling of 20. It is not a competing constraint at any realistic
+;; input size.
+;;
+;; The input-length axis is a separate, independent constraint (art/clz#198,
+;; fixed on this branch) plus a further independent cyclic-graph axis
+;; (art/clz#231, open): a grammar that is both deep and nullable-heavy can
+;; still exhaust the stack on multi-scalar input regardless of this ceiling.
+(def max-grammar-depth 5000)
 
 (defn- throw-invalid-grammar [reason form path extra]
   (throw (ex-info (str "compile-grammar: invalid grammar (" reason ")")
