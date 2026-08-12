@@ -211,12 +211,14 @@
 ;; ── Derived constructors ──────────────────────────────────────────────
 
 (deftest literal-expands-to-core-grammar-nodes
+  ;; Balanced, not left- or right-folded (art/clz#198): AST depth O(log n)
+  ;; in string length, not O(n) — see `balanced-cat`.
   (let [g (compile-grammar (literal "abc"))]
     (is (= {:tag :sequence
-            :children [{:tag :sequence
-                        :children [{:tag :terminal :value "a"}
-                                   {:tag :terminal :value "b"}]}
-                       {:tag :terminal :value "c"}]}
+            :children [{:tag :terminal :value "a"}
+                       {:tag :sequence
+                        :children [{:tag :terminal :value "b"}
+                                   {:tag :terminal :value "c"}]}]}
            (parse g "abc")))
     (is (nil? (parse g "ab")))))
 
@@ -264,11 +266,11 @@
   (let [g (compile-grammar (literal "aé漢𝄞"))]
     (is (= {:tag :sequence
             :children [{:tag :sequence
-                        :children [{:tag :sequence
-                                    :children [{:tag :terminal :value "a"}
-                                               {:tag :terminal :value "é"}]}
-                                   {:tag :terminal :value "漢"}]}
-                       {:tag :terminal :value "𝄞"}]}
+                        :children [{:tag :terminal :value "a"}
+                                   {:tag :terminal :value "é"}]}
+                       {:tag :sequence
+                        :children [{:tag :terminal :value "漢"}
+                                   {:tag :terminal :value "𝄞"}]}]}
            (parse g "aé漢𝄞")))))
 
 (deftest repetition-counts-astral-scalars-not-code-units
@@ -277,6 +279,53 @@
             :children [{:tag :terminal :value "𝄞"}
                        {:tag :terminal :value "𝄞"}]}
            (parse g "𝄞𝄞")))))
+
+;; ── Unpaired UTF-16 surrogates ────────────────────────────────────────
+;;
+;; A lone surrogate is not representable on every runtime: clz indexes strings
+;; by byte and `nth` hands back a whole decoded scalar, so `(char 55296)`
+;; degrades to "?" there and `"\ud800"` reads as something else again. These
+;; pin JVM/bb behavior and skip where the value cannot exist, rather than
+;; pinning a runtime-specific artifact.
+
+(def ^:private lone-high (str (char 55296)))    ; D800, high half, no pair
+(def ^:private lone-low (str (char 56320)))     ; DC00, low half, no pair
+
+(defn- lone-surrogates-representable? []
+  (= 55296 (int (nth lone-high 0))))
+
+(deftest unpaired-high-surrogate-is-one-scalar-not-a-crash
+  ;; Threw StringIndexOutOfBoundsException out of `decode-scalars` — a
+  ;; non-ex-info failure, contradicting this library's "every failure is a
+  ;; typed ex-info" contract.
+  (when (lone-surrogates-representable?)
+    (let [g (compile-grammar (terminal lone-high))]
+      (is (= {:tag :terminal :value lone-high} (parse g lone-high))))
+    (is (nil? (parse (compile-grammar (terminal "a")) lone-high)))))
+
+(deftest unpaired-high-surrogate-does-not-swallow-the-next-scalar
+  ;; Consumed two code units unconditionally, folding whatever followed into
+  ;; one bogus two-unit "scalar" and silently losing it.
+  (when (lone-surrogates-representable?)
+    (let [text (str lone-high "a")
+          g (compile-grammar (literal text))]
+      (is (= {:tag :sequence
+              :children [{:tag :terminal :value lone-high}
+                         {:tag :terminal :value "a"}]}
+             (parse g text))))))
+
+(deftest unpaired-low-surrogate-is-one-scalar
+  (when (lone-surrogates-representable?)
+    (let [g (compile-grammar (terminal lone-low))]
+      (is (= {:tag :terminal :value lone-low} (parse g lone-low))))))
+
+(deftest a-real-surrogate-pair-is-still-one-scalar
+  (when (lone-surrogates-representable?)
+    (let [pair (str (char 55357) (char 56832))]  ; U+1F600
+      (is (= {:tag :terminal :value pair}
+             (parse (compile-grammar (terminal pair)) pair)))
+      (is (= 1 (count (:children (parse (compile-grammar (zero-or-more (terminal pair)))
+                                        pair))))))))
 
 ;; ── Compiled-grammar reuse (art/clz#175) ──────────────────────────────
 
@@ -350,12 +399,12 @@
 (deftest excessively-nested-grammars-are-rejected-at-compile-time
   (let [deep (reduce (fn [acc _] (sequence acc (terminal "a")))
                      (terminal "a")
-                     (range 40))
+                     (range 5000))
         data (ex-data-of (fn [] (compile-grammar deep)))]
     (is (= :corevector.parsers.derivative/invalid-grammar (:type data)))
     (is (= :excessive-nesting-depth (:reason data)))
-    (is (= 41 (:depth data)))
-    (is (= 20 (:max-depth data)))))
+    (is (= 5001 (:depth data)))
+    (is (= 5000 (:max-depth data)))))
 
 (deftest legal-nullable-recursion-still-compiles
   (is (some? (compile-grammar mutually-recursive)))

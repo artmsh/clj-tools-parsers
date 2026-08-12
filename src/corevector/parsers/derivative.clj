@@ -42,15 +42,24 @@
 ;; deeper grammar would crash rather than throw. Rejecting at compile time
 ;; turns that into a portable, catchable error (art/clz#179).
 ;;
-;; Measured on clz: a left-nested `sequence` spine survives depth 47 against
-;; one input scalar and fails at 48; `(literal (apply str (repeat n "a")))`
-;; parsed against its own text survives n = 24 and fails at 26. 20 sits under
-;; both with margin.
+;; Recalibrated for art/clz#210 (VM frame ceiling 256 -> 32768): a left-nested
+;; `sequence` spine, measured with `intern-node`'s real per-frame cost (not a
+;; synthetic proxy), survives depth 11912 and fails at 11913. 5000 sits under
+;; that with ~2.4x margin, comparable in proportion to the original 20-vs-47
+;; calibration.
 ;;
-;; The input-length axis is a separate, unfixed constraint (art/clz#198): a
-;; grammar that is both deep and nullable-heavy can still exhaust the stack on
-;; multi-scalar input regardless of this ceiling.
-(def max-grammar-depth 20)
+;; The literal-self-match axis from the original calibration
+;; (`(literal (apply str (repeat n "a")))`) no longer applies: since #198's
+;; fix, `literal` builds a balanced tree (`balanced-cat`), so its AST depth is
+;; O(log n), not O(n) — confirmed compiling at n=5000 (depth ~13) against even
+;; the *old* ceiling of 20. It is not a competing constraint at any realistic
+;; input size.
+;;
+;; The input-length axis is a separate, independent constraint (art/clz#198,
+;; fixed on this branch) plus a further independent cyclic-graph axis
+;; (art/clz#231, open): a grammar that is both deep and nullable-heavy can
+;; still exhaust the stack on multi-scalar input regardless of this ceiling.
+(def max-grammar-depth 5000)
 
 (defn- throw-invalid-grammar [reason form path extra]
   (throw (ex-info (str "compile-grammar: invalid grammar (" reason ")")
@@ -116,16 +125,44 @@
       (if (>= i n)
         acc
         (let [c (nth s i)
-              cp (int c)]
-          (if (and (>= cp 55296) (<= cp 56319))
-            (recur (+ i 2) (conj acc (subs s i (+ i 2))))
-            (let [step (count (str c))]
-              (recur (+ i step) (conj acc (subs s i (+ i step)))))))))))
+              cp (int c)
+              ;; A high surrogate is half a scalar and consumes two code units
+              ;; — but ONLY when a low surrogate actually follows. That guard
+              ;; is load-bearing twice: an unpaired high surrogate at the end
+              ;; of the string used to run `subs` past the end
+              ;; (StringIndexOutOfBoundsException — a non-ex-info failure, and
+              ;; so a hole in this namespace's typed-error contract), and one
+              ;; followed by anything else used to fold that character into a
+              ;; bogus two-unit "scalar", silently losing it. Unpaired halves
+              ;; now decode as single code units, which is what an unpaired
+              ;; LOW surrogate has always done here. clz never takes this
+              ;; branch: `nth` there returns a whole decoded scalar, so `cp`
+              ;; is a code point and lone surrogates cannot be represented.
+              paired? (and (>= cp 55296) (<= cp 56319)
+                           (< (inc i) n)
+                           (let [next-cp (int (nth s (inc i)))]
+                             (and (>= next-cp 56320) (<= next-cp 57343))))
+              step (if paired? 2 (count (str c)))]
+          (recur (+ i step) (conj acc (subs s i (+ i step)))))))))
 
 (defn- one-scalar-string? [x]
   (and (string? x) (= 1 (count (decode-scalars x)))))
 
 ;; ── Derived constructors ──────────────────────────────────────────────
+
+;; Balanced, not a left (or right) fold: a linear-chain `literal` has AST
+;; depth O(n) in string length, so any string past `max-grammar-depth`
+;; would be permanently uncompilable no matter how generous the derivative
+;; engine's own budget is (art/clz#198). Balanced halving keeps depth
+;; O(log n) — the same log-depth-combiner-tree lesson as
+;; clz.parsing.derivative-incremental's nested-CPS ceiling.
+(defn- balanced-cat [terms]
+  (let [n (count terms)]
+    (if (= n 1)
+      (nth terms 0)
+      (let [mid (quot n 2)]
+        (sequence (balanced-cat (subvec terms 0 mid))
+                  (balanced-cat (subvec terms mid n)))))))
 
 (defn literal
   "Grammar matching the string `s`, one terminal per Unicode scalar."
@@ -133,9 +170,7 @@
   (let [scalars (decode-scalars s)]
     (if (empty? scalars)
       (epsilon)
-      (reduce (fn [acc c] (sequence acc (terminal c)))
-              (terminal (first scalars))
-              (rest scalars)))))
+      (balanced-cat (mapv terminal scalars)))))
 
 (defn optional
   "Grammar matching `grammar` or the empty input."
@@ -192,16 +227,28 @@
 
 ;; Least fixed point from `false`: a cycle reachable without consuming a
 ;; scalar stays non-nullable.
-(defn- lfp-nullable [pool next-id init]
-  (loop [nullable init]
-    (let [[nullable' changed?]
-          (reduce (fn [[nul ch] id]
-                    (let [old (get nul id false)
-                          new (nullable-of pool nul id)]
-                      (if (not= old new) [(assoc nul id new) true] [nul ch])))
-                  [nullable false]
-                  (range next-id))]
-      (if changed? (recur nullable') nullable'))))
+;;
+;; `start-id` bounds the scan to `[start-id, next-id)` — pool nodes are
+;; immutable and only ever reference earlier or same-generation ids, so an
+;; id's nullability, once settled, never changes as later ids are added
+;; (art/clz#198: re-scanning the whole pool every derivative step, as
+;; `parse` used to via `start-id` 0, made a single step's cost proportional
+;; to total nodes allocated so far — O(n) work n times over a parse, i.e.
+;; O(n²) — independent of how many nodes that step itself allocated).
+;; `compile-grammar`'s one-time call scans the whole freshly-built pool
+;; (`start-id` 0); `parse`'s per-step call scans only this step's new ids.
+(defn- lfp-nullable
+  ([pool next-id init] (lfp-nullable pool next-id init 0))
+  ([pool next-id init start-id]
+   (loop [nullable init]
+     (let [[nullable' changed?]
+           (reduce (fn [[nul ch] id]
+                     (let [old (get nul id false)
+                           new (nullable-of pool nul id)]
+                       (if (not= old new) [(assoc nul id new) true] [nul ch])))
+                   [nullable false]
+                   (range start-id next-id))]
+       (if changed? (recur nullable') nullable')))))
 
 (defn- empty-language-of [pool empties id]
   (let [node (node-of pool id)]
@@ -369,6 +416,26 @@
                    (if (or (= (tg l) :empty) (= (tg r) :empty)) (:empty-id state) id))
       id)))
 
+;; `simplify` is applied by `derive1` to the id `derive-inner` finally
+;; returns — but the `:sequence`/`:star-cons` nullable-left branch below
+;; builds two intermediate nodes (`left-branch`, `right-branch`) via plain
+;; `add-node` before merging them, and neither ever gets a simplify pass of
+;; its own. A `left-branch` that becomes structurally dead (its own `dl`
+;; simplifies to `:empty`, e.g. `l` was a plain terminal now fully
+;; consumed) stays alive, un-pruned, in the pool — and because it is part
+;; of the value threaded into the NEXT derivative step, every subsequent
+;; step re-derives one more layer of it. Cost (and, on clz, native
+;; recursion depth walking the accumulated layers) then grows with
+;; already-consumed input length instead of staying flat — the O(n²)
+;; blowup and clz StackOverflow from art/clz#198. Routing these two
+;; intermediate nodes through `simplify` too — not just the final result —
+;; lets a dead `left-branch` collapse to `:empty-id` the same step it dies,
+;; so `:merge`'s own simplify rule then folds away to just `right-branch`
+;; and nothing carries forward into the next step but live structure.
+(defn- add-node-simplified [state node]
+  (let [[state' id] (add-node state node)]
+    [state' (simplify state' id)]))
+
 (declare delta)
 (declare derive1)
 
@@ -383,11 +450,11 @@
       :sequence (let [[_ l r] node
                       [state1 dl] (derive1 state l scalar)]
                   (if (nullable? state l)
-                    (let [[state2 left-branch] (add-node state1 [:sequence dl r])
+                    (let [[state2 left-branch] (add-node-simplified state1 [:sequence dl r])
                           [state3 eps-l] (add-node state2 [:eps-tree (delta state1 l)])
                           [state4 dr] (derive1 state3 r scalar)
-                          [state5 right-branch] (add-node state4 [:sequence eps-l dr])]
-                      (add-node state5 [:merge left-branch right-branch]))
+                          [state5 right-branch] (add-node-simplified state4 [:sequence eps-l dr])]
+                      (add-node-simplified state5 [:merge left-branch right-branch]))
                     (add-node state1 [:sequence dl r])))
       :choice (let [[_ l r] node
                     [state1 dl] (derive1 state l scalar)
@@ -403,11 +470,11 @@
       :star-cons (let [[_ l r] node
                        [state1 dl] (derive1 state l scalar)]
                    (if (nullable? state l)
-                     (let [[state2 left-branch] (add-node state1 [:star-cons dl r])
+                     (let [[state2 left-branch] (add-node-simplified state1 [:star-cons dl r])
                            [state3 eps-l] (add-node state2 [:eps-tree (delta state1 l)])
                            [state4 dr] (derive1 state3 r scalar)
-                           [state5 right-branch] (add-node state4 [:star-cons eps-l dr])]
-                       (add-node state5 [:merge left-branch right-branch]))
+                           [state5 right-branch] (add-node-simplified state4 [:star-cons eps-l dr])]
+                       (add-node-simplified state5 [:merge left-branch right-branch]))
                      (add-node state1 [:star-cons dl r])))
       :recursive (let [[_ label body] node
                        [state1 d] (derive1 state body scalar)]
@@ -511,7 +578,8 @@
 
 (defn- recompute-nullable [state]
   (assoc state :nullable
-         (lfp-nullable (:pool state) (:next-id state) (:nullable state))))
+         (lfp-nullable (:pool state) (:next-id state) (:nullable state)
+                       (:step-start-id state))))
 
 (defn parse
   "Parse `input` against a compiled grammar. Returns the canonical
