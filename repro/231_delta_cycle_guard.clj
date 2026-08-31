@@ -27,13 +27,22 @@
   #{:epsilon :terminal :sequence :choice :zero-or-more :nonterminal})
 
 (defn- tree-violations
-  "Seq of tags in `t` outside the public parse-tree contract (art/clz#176).
-   A cycle sentinel leaking into the output is a failure, not a fix."
+  "Seq of contract violations in `t` (art/clz#176): tags outside the public
+   set, and — just as important — holes.
+
+   A cycle guard that bottoms out by returning `nil` for a revisited node is
+   a plausible implementation shape, and it ships trees with `:child nil`.
+   An earlier version of this walk was `(when (map? t) …)`, so it recursed
+   into nothing on a nil child and reported zero violations: a nil-holed
+   tree scored a clean `:accept`. Holes are now named explicitly."
   [t]
-  (when (map? t)
+  (cond
+    (nil? t)     [:nil-node]
+    (not (map? t)) [[:non-map t]]
+    :else
     (concat (when-not (contains? public-tags (:tag t)) [(:tag t)])
-            (mapcat tree-violations (:children t))
-            (tree-violations (:child t)))))
+            (when (contains? t :child) (tree-violations (:child t)))
+            (mapcat tree-violations (:children t)))))
 
 (defn- probe
   "=> :accept / :reject / :overflow / [:throw msg] / [:bad-tree tags]"
@@ -56,14 +65,36 @@
   (let [got (probe compiled s)]
     (println (format "  %-46s %-8s got %s" label (pr-str s) (pr-str got)))
     (when-not (= got want)
-      (swap! sink conj (format "%s %s: want %s, got %s"
-                               label (pr-str s) (pr-str want) (pr-str got))))))
+      ;; A structured `ex-info` is NOT the #231 signature — #231 is an
+      ;; overflow/hang. The engine's own errors (`state-limit-exceeded` from
+      ;; the untuned 10000 default, `invalid-grammar`, …) mean this script
+      ;; is measuring something other than the bug, so they route to the
+      ;; control sink (exit 2, "not trustworthy") rather than being counted
+      ;; as a reproduction.
+      (swap! (if (and (vector? got) (= (first got) :throw)) control-failures sink)
+             conj (format "%s %s: want %s, got %s"
+                          label (pr-str s) (pr-str want) (pr-str got))))))
 
 ;; ── Control ───────────────────────────────────────────────────────────
 ;; A *right*-recursive nullable grammar for the same language `a*`, and a
-;; plain star. Neither makes the derivative pool cyclic. If these fail, the
-;; engine is broken in some broader way and this script proves nothing
-;; about #231 specifically → exit 2.
+;; plain star.
+;;
+;; NOT because their pools are acyclic — an earlier version of this comment
+;; claimed that and was wrong. EVERY compiled recursive grammar has a cyclic
+;; pool: the `:reference` -> `:recursive` back-edge. What separates these
+;; from the subject is narrower and is the thing that actually matters:
+;; whether a cycle falls on `delta`'s own traversal path. Measured by
+;; replicating delta's exact branch selection and looking for a repeat on
+;; the current DFS path:
+;;
+;;   control right-rec  ""/"a"/"aaaa"  ->  no cycle on delta's path
+;;   control star       "aaaa"         ->  no cycle on delta's path
+;;   subject g1         ""             ->  no cycle on delta's path
+;;   subject g1         "a"            ->  [21 20 19 12 21]   <- the bug
+;;
+;; So the control tests the absence of the same hazard on the same walk, not
+;; merely an easier grammar. If the control fails, the engine is broken in
+;; some broader way and this script proves nothing about #231 → exit 2.
 
 (println "# control: non-left-recursive grammars for the same language")
 (let [right-rec (d/compile-grammar
@@ -116,19 +147,29 @@
 ;; rather than overflowing. Reported as its own expectation.
 
 (println "\n# subject: resolve-id on a cyclic alias component")
-(if skip-hang-probe?
-  (println "  skipped (--skip-hang-probe)")
-  (let [resolve-id (resolve 'corevector.parsers.derivative/resolve-id)]
-  (if-not resolve-id
-    (do (println "  resolve-id not resolvable — cannot probe")
-        (swap! control-failures conj "resolve-id var not found"))
+(let [resolve-id (resolve 'corevector.parsers.derivative/resolve-id)]
+  (cond
+    skip-hang-probe?
+    (println "  skipped (--skip-hang-probe)")
+
+    ;; SKIP, not a failure. Threading a visited set through `resolve-id` may
+    ;; reasonably rename or inline it, and the oracle must be coupled to the
+    ;; engine's behaviour rather than to a private symbol's spelling. Routing
+    ;; this to `control-failures` (exit 2) would let a legitimate fix read as
+    ;; "reproducer not trustworthy". Loud, but non-gating.
+    (nil? resolve-id)
+    (println "  NOTE: resolve-id no longer resolvable — probe SKIPPED. If the"
+             "fix renamed or inlined it, confirm the alias-cycle guard by"
+             "other means.")
+
+    :else
     (let [pool {1 [:alias 2] 2 [:alias 1]}
           got (deref (future (try (resolve-id pool 1)
                                   (catch Throwable e [:throw (ex-message e)])))
                      2000 :hang)]
       (println "  alias cycle {1 -> 2, 2 -> 1}, resolve-id 1  got" (pr-str got))
       (when (= got :hang)
-        (swap! failures conj "resolve-id: alias cycle hangs (no visited set)"))))))
+        (swap! failures conj "resolve-id: alias cycle hangs (no visited set)")))))
 
 ;; ── Verdict ───────────────────────────────────────────────────────────
 

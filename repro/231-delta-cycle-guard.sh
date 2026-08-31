@@ -46,8 +46,12 @@ else
   echo "clz not installed — skipped"
 fi
 
-if [ "$ran" -eq 0 ]; then
-  echo "no runtime available — harness failure"
+# The ticket's claim is specifically "both bb AND JVM" — that pairing is what
+# distinguishes unbounded recursion from a stack-size artifact. Certifying a
+# fix from a single runtime would throw that away, so fewer than two is a
+# harness failure, not a pass.
+if [ "$ran" -lt 2 ]; then
+  echo "only $ran runtime(s) available — need at least babashka and JVM clojure"
   exit 2
 fi
 
