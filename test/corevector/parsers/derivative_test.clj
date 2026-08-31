@@ -523,3 +523,73 @@
   (let [g (compile-grammar (literal "hello"))
         data (ex-data-of (fn [] (parse-stats g "hello" {:max-states 1})))]
     (is (= :corevector.parsers.derivative/state-limit-exceeded (:type data)))))
+
+;; ── Cyclic pool graphs (art/clz#231) ──────────────────────────────────
+;; `derive1` makes the derivative of a left-recursive nullable grammar a
+;; cyclic pool graph on purpose (the `:pending`/`:alias` machinery exists
+;; for exactly that). `delta` used to walk it as if it were a tree and
+;; StackOverflowed on a ONE-scalar input, on bb and JVM alike — so this is
+;; not the input-length axis of #198/#210 and not a stack-size artifact.
+;;
+;; These assert VERDICTS, not the absence of an overflow: catching the
+;; overflow and yielding nil would turn `bbcc` below into a reject, and
+;; that input must accept. Trees are checked for holes too — a guard that
+;; bottoms out returning nil for a revisited node would otherwise ship a
+;; tree with `:child nil` and still look green.
+
+(defn- tree-holes
+  "Seq of markers for nil/non-map nodes reachable in `t`."
+  [t]
+  (cond
+    (nil? t) [:nil-node]
+    (not (map? t)) [[:non-map t]]
+    :else (concat (when (contains? t :child) (tree-holes (:child t)))
+                  (mapcat tree-holes (:children t)))))
+
+(def ^:private left-rec-nullable
+  ;; S -> epsilon | S a*   — language is a*, grammar depth 4
+  (recursive :S (choice (epsilon)
+                        (sequence (reference :S)
+                                  (zero-or-more (terminal "a"))))))
+
+(deftest a-left-recursive-nullable-grammar-accepts-without-overflowing
+  (let [g (compile-grammar left-rec-nullable)]
+    (is (some? (parse g "")))
+    (is (some? (parse g "a")))
+    (is (some? (parse g "aa")))
+    (is (some? (parse g "aaaa")))
+    (is (nil? (parse g "b")))))
+
+(deftest extraction-from-a-cyclic-pool-yields-a-hole-free-tree
+  (let [g (compile-grammar left-rec-nullable)]
+    (is (= [] (vec (tree-holes (parse g "a")))))
+    (is (= :nonterminal (:tag (parse g "a"))))))
+
+(deftest delta-called-mid-parse-reaches-a-verdict-on-both-answers
+  ;; `derive-inner` calls `delta` mid-parse to build `:eps-tree` on the
+  ;; nullable-left branches of `:sequence` and `:star-cons`, so before this
+  ;; fix the throw landed on strings the grammar REJECTS as well as ones it
+  ;; accepts — no verdict was reachable either way.
+  ;; L(S) = bb(cc|b)*, so L(g) = (bb(cc|b)*)*.
+  (let [g (compile-grammar
+           (zero-or-more
+            (recursive :S
+                       (choice (sequence (terminal "b") (terminal "b"))
+                               (sequence (reference :S)
+                                         (zero-or-more
+                                          (choice (sequence (terminal "c")
+                                                            (terminal "c"))
+                                                  (terminal "b"))))))))]
+    (is (nil? (parse g "bbc")))
+    (is (some? (parse g "bbcc")))
+    (is (= [] (vec (tree-holes (parse g "bbcc")))))
+    (is (nil? (parse g "bbccc")))))
+
+(deftest branch-choice-stays-left-first-and-deterministic
+  ;; The cycle fallback must not silently reorder branch preference: an
+  ;; ambiguous nullable choice whose left branch is finite still reports
+  ;; :left, and repeated parses agree.
+  (let [g (compile-grammar (choice (epsilon) (zero-or-more (terminal "a"))))
+        t (parse g "")]
+    (is (= :left (:branch t)))
+    (is (= t (parse g "")))))
