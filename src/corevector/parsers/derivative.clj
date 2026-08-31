@@ -560,12 +560,12 @@
 
 ;; Left-first over the nullable candidates, `[branch-tag id]` pairs. Returns
 ;; the first finite witness, or the last cycle if every candidate cycles.
-(defn- first-finite [state node-id candidates active]
+(defn- first-finite [state node-id node-tag candidates active]
   (when (empty? candidates)
     ;; Neither branch nullable, yet extraction reached this node — the
     ;; caller violated `delta`'s "only on a nullable node" contract.
     (throw (ex-info "delta: called on a non-nullable or unknown node"
-                    {:id node-id :tag :choice-like})))
+                    {:id node-id :tag node-tag})))
   (loop [cs candidates, last-cycle nil]
     (if (empty? cs)
       last-cycle
@@ -580,11 +580,27 @@
 ;; overflow that art/clz#198 removed. `seen` guards the right spine; left
 ;; items are extracted with the spine so far on their active path.
 (defn- delta-star-chain [state id active]
-  (loop [cur id, items [], seen #{}]
+  ;; `alts` is an explicit stack of un-taken nullable `:merge` branches,
+  ;; each `[cur items seen]`. A both-nullable `:merge` inside the chain used
+  ;; to commit to its left branch with no way back, so if that branch
+  ;; cycled the whole chain reported a cycle even though the right branch
+  ;; held a finite witness — the `:star-cons` right-branch's left item is an
+  ;; `:eps-tree`, i.e. finite by construction. Backtracking is a stack
+  ;; rather than recursion on purpose: chain length tracks input
+  ;; repetitions, so recursing per link would reintroduce the
+  ;; input-length overflow art/clz#198 removed.
+  (loop [cur id, items [], seen #{}, alts ()]
     (let [pool (:pool state)
-          rcur (resolve-id pool cur)]
+          rcur (resolve-id pool cur)
+          resume (fn [fallback]
+                   (if-let [a (first alts)]
+                     [:resume a]
+                     fallback))]
       (if (or (contains? active rcur) (contains? seen rcur))
-        [:cycle rcur]
+        (let [r (resume [:cycle rcur])]
+          (if (= (first r) :resume)
+            (let [[c i sn] (second r)] (recur c i sn (rest alts)))
+            r))
         (let [node (get pool rcur)
               seen' (conj seen rcur)]
           (case (first node)
@@ -592,10 +608,19 @@
             :star-cons (let [[_ l r] node
                              lr (delta-result state l (into active seen'))]
                          (if (cycle-result? lr)
-                           lr
-                           (recur r (conj items (second lr)) seen')))
-            :merge (let [[_ l r] node]
-                     (recur (if (nullable? state l) l r) items seen'))
+                           (let [r' (resume lr)]
+                             (if (= (first r') :resume)
+                               (let [[c i sn] (second r')] (recur c i sn (rest alts)))
+                               r'))
+                           (recur r (conj items (second lr)) seen' alts)))
+            :merge (let [[_ l r] node
+                         nl (nullable? state l)
+                         nr (nullable? state r)]
+                     (cond
+                       ;; left-first, right kept as a resume point
+                       (and nl nr) (recur l items seen' (conj alts [r items seen']))
+                       nl (recur l items seen' alts)
+                       :else (recur r items seen' alts)))
             (throw (ex-info "delta: unexpected tag on repetition chain"
                             {:id rcur :tag (first node)}))))))))
 
@@ -629,7 +654,7 @@
                         cands (cond-> []
                                 (nullable? state l) (conj [:left l])
                                 (nullable? state r) (conj [:right r]))
-                        r' (first-finite state rid cands active')]
+                        r' (first-finite state rid (first node) cands active')]
                     (if (cycle-result? r')
                       r'
                       [:tree {:tag :choice :branch (second r') :child (nth r' 2)}]))
@@ -639,7 +664,7 @@
                        cands (cond-> []
                                (nullable? state l) (conj [:left l])
                                (nullable? state r) (conj [:right r]))
-                       r' (first-finite state rid cands active')]
+                       r' (first-finite state rid (first node) cands active')]
                    (if (cycle-result? r') r' [:tree (nth r' 2)]))
           :zero-or-more [:tree {:tag :zero-or-more :children []}]
           ;; `active`, NOT `active'`: the chain loop re-visits this very node

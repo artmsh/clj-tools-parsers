@@ -593,3 +593,39 @@
         t (parse g "")]
     (is (= :left (:branch t)))
     (is (= t (parse g "")))))
+
+(def ^:private resolve-id* #'corevector.parsers.derivative/resolve-id)
+
+(deftest resolve-id-detects-alias-cycles-instead-of-spinning
+  ;; The second hazard in art/clz#231. Unbounded `recur` through `:alias`
+  ;; links is a loop, not an overflow, so an alias cycle HANGS — untestable
+  ;; without a guard. Asserted here as a unit rather than only in the repro
+  ;; script, which has to skip it on clz.
+  (is (= :corevector.parsers.derivative/alias-cycle
+         (:type (ex-data-of #(resolve-id* {1 [:alias 2] 2 [:alias 1]} 1)))))
+  (is (= :corevector.parsers.derivative/alias-cycle
+         (:type (ex-data-of #(resolve-id* {1 [:alias 1]} 1)))))
+  ;; rho shape: a tail leading into a cycle, entered from outside it
+  (is (= :corevector.parsers.derivative/alias-cycle
+         (:type (ex-data-of #(resolve-id* {1 [:alias 2] 2 [:alias 3] 3 [:alias 2]} 1))))))
+
+(deftest resolve-id-still-resolves-long-acyclic-chains
+  ;; The guard must not turn a legitimately long chain into a false cycle.
+  (let [n 5000
+        pool (into {n [:epsilon]}
+                   (map (fn [i] [i [:alias (inc i)]]))
+                   (range n))]
+    (is (= n (resolve-id* pool 0)))))
+
+(deftest a-nullable-merge-inside-a-repetition-chain-still-extracts
+  ;; Reaches the `:merge` branch point *inside* `delta-star-chain` with both
+  ;; sides nullable — the site that had no fallback when first written.
+  (let [g (compile-grammar
+           (zero-or-more (sequence (terminal "a")
+                                   (choice (terminal "a") (epsilon)))))]
+    (doseq [s ["a" "aa" "aaa" "aaaa" "aaaaa"]]
+      (is (some? (parse g s)) (str "should accept " (pr-str s)))
+      (is (= [] (vec (tree-holes (parse g s)))) (str "hole-free tree for " (pr-str s))))
+    (is (nil? (parse g "b")))
+    ;; deterministic
+    (is (= (parse g "aaa") (parse g "aaa")))))
