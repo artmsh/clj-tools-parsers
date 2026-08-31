@@ -58,6 +58,20 @@
 (def ^:private skip-hang-probe?
   (contains? (set *command-line-args*) "--skip-hang-probe"))
 
+;; Portable process exit. clz has no `System/exit` — it spells it `sys/exit`
+;; — and this script's whole contract is its exit code. Pre-fix the defect
+;; masked the gap: clz's uncatchable StackOverflow aborted the run before
+;; any exit call was reached, so the omission only surfaced once the engine
+;; was fixed and clz first ran to completion.
+(defn- exit! [code]
+  ;; Built through `eval`/`read-string` rather than written literally,
+  ;; because a bare `sys/exit` form fails to compile on the JVM and clz's
+  ;; `resolve` does not find its builtins — so neither a direct call nor a
+  ;; `resolve` probe works portably. On clz this evaluates to the builtin
+  ;; and exits; everywhere else it throws and falls through.
+  (try ((eval (read-string "sys/exit")) code)
+       (catch Throwable _ (System/exit code))))
+
 (def ^:private failures (atom []))
 (def ^:private control-failures (atom []))
 
@@ -178,13 +192,13 @@
   (seq @control-failures)
   (do (println "CONTROL FAILED — reproducer not trustworthy:")
       (doseq [f @control-failures] (println "  -" f))
-      (System/exit 2))
+      (exit! 2))
 
   (seq @failures)
   (do (println "BUG: clz#231 reproduces —" (count @failures) "failed expectation(s):")
       (doseq [f @failures] (println "  -" f))
-      (System/exit 1))
+      (exit! 1))
 
   :else
   (do (println "OK: clz#231 does not reproduce — all expectations met")
-      (System/exit 0)))
+      (exit! 0)))
