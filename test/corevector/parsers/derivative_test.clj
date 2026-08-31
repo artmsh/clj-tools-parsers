@@ -629,3 +629,42 @@
     (is (nil? (parse g "b")))
     ;; deterministic
     (is (= (parse g "aaa") (parse g "aaa")))))
+
+(def ^:private delta-star-chain* #'corevector.parsers.derivative/delta-star-chain)
+
+;; The backtracking added for the stage-7 finding is reached only when a
+;; nullable `:merge` inside a repetition chain has a left branch that
+;; actually cycles. No natural grammar found so far does that — the
+;; reviewer could not construct one either — so the resume path is driven
+;; here against synthetic pools, the same way the `resolve-id` guard is.
+;; Without the alternatives stack both of these return `[:cycle 1]`.
+
+(deftest chain-merge-backtracks-when-the-right-spine-cycles
+  (let [state {:pool {1 [:merge 2 3]
+                      2 [:star-cons 4 1]   ; spine returns to 1 -> cycle
+                      3 [:zero-or-more 5]  ; the finite alternative
+                      4 [:eps-tree {:tag :epsilon}]
+                      5 [:terminal "a"]}
+               :nullable {1 true 2 true 3 true 4 true 5 false}}]
+    (is (= [:tree {:tag :zero-or-more :children []}]
+           (delta-star-chain* state 1 #{})))))
+
+(deftest chain-merge-backtracks-when-a-left-item-cycles
+  (let [state {:pool {1 [:merge 2 3]
+                      2 [:star-cons 6 7]   ; left ITEM cycles, not the spine
+                      3 [:zero-or-more 5]
+                      5 [:terminal "a"]
+                      6 [:merge 1 1]       ; re-enters the active chain node
+                      7 [:zero-or-more 5]}
+               :nullable {1 true 2 true 3 true 5 false 6 true 7 true}}]
+    (is (= [:tree {:tag :zero-or-more :children []}]
+           (delta-star-chain* state 1 #{})))))
+
+(deftest chain-reports-a-cycle-when-no-alternative-is-finite
+  ;; The stack must not manufacture an answer: with every branch cycling,
+  ;; the result is still a cycle, which an enclosing choice can act on.
+  (let [state {:pool {1 [:merge 2 2]
+                      2 [:star-cons 4 1]
+                      4 [:eps-tree {:tag :epsilon}]}
+               :nullable {1 true 2 true 4 true}}]
+    (is (= :cycle (first (delta-star-chain* state 1 #{}))))))
