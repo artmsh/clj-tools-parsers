@@ -523,3 +523,148 @@
   (let [g (compile-grammar (literal "hello"))
         data (ex-data-of (fn [] (parse-stats g "hello" {:max-states 1})))]
     (is (= :corevector.parsers.derivative/state-limit-exceeded (:type data)))))
+
+;; ── Cyclic pool graphs (art/clz#231) ──────────────────────────────────
+;; `derive1` makes the derivative of a left-recursive nullable grammar a
+;; cyclic pool graph on purpose (the `:pending`/`:alias` machinery exists
+;; for exactly that). `delta` used to walk it as if it were a tree and
+;; StackOverflowed on a ONE-scalar input, on bb and JVM alike — so this is
+;; not the input-length axis of #198/#210 and not a stack-size artifact.
+;;
+;; These assert VERDICTS, not the absence of an overflow: catching the
+;; overflow and yielding nil would turn `bbcc` below into a reject, and
+;; that input must accept. Trees are checked for holes too — a guard that
+;; bottoms out returning nil for a revisited node would otherwise ship a
+;; tree with `:child nil` and still look green.
+
+(defn- tree-holes
+  "Seq of markers for nil/non-map nodes reachable in `t`."
+  [t]
+  (cond
+    (nil? t) [:nil-node]
+    (not (map? t)) [[:non-map t]]
+    :else (concat (when (contains? t :child) (tree-holes (:child t)))
+                  (mapcat tree-holes (:children t)))))
+
+(def ^:private left-rec-nullable
+  ;; S -> epsilon | S a*   — language is a*, grammar depth 4
+  (recursive :S (choice (epsilon)
+                        (sequence (reference :S)
+                                  (zero-or-more (terminal "a"))))))
+
+(deftest a-left-recursive-nullable-grammar-accepts-without-overflowing
+  (let [g (compile-grammar left-rec-nullable)]
+    (is (some? (parse g "")))
+    (is (some? (parse g "a")))
+    (is (some? (parse g "aa")))
+    (is (some? (parse g "aaaa")))
+    (is (nil? (parse g "b")))))
+
+(deftest extraction-from-a-cyclic-pool-yields-a-hole-free-tree
+  (let [g (compile-grammar left-rec-nullable)]
+    (is (= [] (vec (tree-holes (parse g "a")))))
+    (is (= :nonterminal (:tag (parse g "a"))))))
+
+(deftest delta-called-mid-parse-reaches-a-verdict-on-both-answers
+  ;; `derive-inner` calls `delta` mid-parse to build `:eps-tree` on the
+  ;; nullable-left branches of `:sequence` and `:star-cons`, so before this
+  ;; fix the throw landed on strings the grammar REJECTS as well as ones it
+  ;; accepts — no verdict was reachable either way.
+  ;; L(S) = bb(cc|b)*, so L(g) = (bb(cc|b)*)*.
+  (let [g (compile-grammar
+           (zero-or-more
+            (recursive :S
+                       (choice (sequence (terminal "b") (terminal "b"))
+                               (sequence (reference :S)
+                                         (zero-or-more
+                                          (choice (sequence (terminal "c")
+                                                            (terminal "c"))
+                                                  (terminal "b"))))))))]
+    (is (nil? (parse g "bbc")))
+    (is (some? (parse g "bbcc")))
+    (is (= [] (vec (tree-holes (parse g "bbcc")))))
+    (is (nil? (parse g "bbccc")))))
+
+(deftest branch-choice-stays-left-first-and-deterministic
+  ;; The cycle fallback must not silently reorder branch preference: an
+  ;; ambiguous nullable choice whose left branch is finite still reports
+  ;; :left, and repeated parses agree.
+  (let [g (compile-grammar (choice (epsilon) (zero-or-more (terminal "a"))))
+        t (parse g "")]
+    (is (= :left (:branch t)))
+    (is (= t (parse g "")))))
+
+(def ^:private resolve-id* #'corevector.parsers.derivative/resolve-id)
+
+(deftest resolve-id-detects-alias-cycles-instead-of-spinning
+  ;; The second hazard in art/clz#231. Unbounded `recur` through `:alias`
+  ;; links is a loop, not an overflow, so an alias cycle HANGS — untestable
+  ;; without a guard. Asserted here as a unit rather than only in the repro
+  ;; script, which has to skip it on clz.
+  (is (= :corevector.parsers.derivative/alias-cycle
+         (:type (ex-data-of #(resolve-id* {1 [:alias 2] 2 [:alias 1]} 1)))))
+  (is (= :corevector.parsers.derivative/alias-cycle
+         (:type (ex-data-of #(resolve-id* {1 [:alias 1]} 1)))))
+  ;; rho shape: a tail leading into a cycle, entered from outside it
+  (is (= :corevector.parsers.derivative/alias-cycle
+         (:type (ex-data-of #(resolve-id* {1 [:alias 2] 2 [:alias 3] 3 [:alias 2]} 1))))))
+
+(deftest resolve-id-still-resolves-long-acyclic-chains
+  ;; The guard must not turn a legitimately long chain into a false cycle.
+  (let [n 5000
+        pool (into {n [:epsilon]}
+                   (map (fn [i] [i [:alias (inc i)]]))
+                   (range n))]
+    (is (= n (resolve-id* pool 0)))))
+
+(deftest a-nullable-merge-inside-a-repetition-chain-still-extracts
+  ;; Reaches the `:merge` branch point *inside* `delta-star-chain` with both
+  ;; sides nullable — the site that had no fallback when first written.
+  (let [g (compile-grammar
+           (zero-or-more (sequence (terminal "a")
+                                   (choice (terminal "a") (epsilon)))))]
+    (doseq [s ["a" "aa" "aaa" "aaaa" "aaaaa"]]
+      (is (some? (parse g s)) (str "should accept " (pr-str s)))
+      (is (= [] (vec (tree-holes (parse g s)))) (str "hole-free tree for " (pr-str s))))
+    (is (nil? (parse g "b")))
+    ;; deterministic
+    (is (= (parse g "aaa") (parse g "aaa")))))
+
+(def ^:private delta-star-chain* #'corevector.parsers.derivative/delta-star-chain)
+
+;; The backtracking added for the stage-7 finding is reached only when a
+;; nullable `:merge` inside a repetition chain has a left branch that
+;; actually cycles. No natural grammar found so far does that — the
+;; reviewer could not construct one either — so the resume path is driven
+;; here against synthetic pools, the same way the `resolve-id` guard is.
+;; Without the alternatives stack both of these return `[:cycle 1]`.
+
+(deftest chain-merge-backtracks-when-the-right-spine-cycles
+  (let [state {:pool {1 [:merge 2 3]
+                      2 [:star-cons 4 1]   ; spine returns to 1 -> cycle
+                      3 [:zero-or-more 5]  ; the finite alternative
+                      4 [:eps-tree {:tag :epsilon}]
+                      5 [:terminal "a"]}
+               :nullable {1 true 2 true 3 true 4 true 5 false}}]
+    (is (= [:tree {:tag :zero-or-more :children []}]
+           (delta-star-chain* state 1 #{})))))
+
+(deftest chain-merge-backtracks-when-a-left-item-cycles
+  (let [state {:pool {1 [:merge 2 3]
+                      2 [:star-cons 6 7]   ; left ITEM cycles, not the spine
+                      3 [:zero-or-more 5]
+                      5 [:terminal "a"]
+                      6 [:merge 1 1]       ; re-enters the active chain node
+                      7 [:zero-or-more 5]}
+               :nullable {1 true 2 true 3 true 5 false 6 true 7 true}}]
+    (is (= [:tree {:tag :zero-or-more :children []}]
+           (delta-star-chain* state 1 #{})))))
+
+(deftest chain-reports-a-cycle-when-no-alternative-is-finite
+  ;; The stack must not manufacture an answer: with every branch cycling,
+  ;; the result is still a cycle, which an enclosing choice can act on.
+  (let [state {:pool {1 [:merge 2 2]
+                      2 [:star-cons 4 1]
+                      4 [:eps-tree {:tag :epsilon}]}
+               :nullable {1 true 2 true 4 true}}]
+    (is (= :cycle (first (delta-star-chain* state 1 #{}))))))

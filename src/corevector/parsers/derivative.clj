@@ -29,6 +29,12 @@
 (def ^:private invalid-options-type
   :corevector.parsers.derivative/invalid-options)
 
+(def ^:private alias-cycle-type
+  :corevector.parsers.derivative/alias-cycle)
+
+(def ^:private no-finite-witness-type
+  :corevector.parsers.derivative/no-finite-witness)
+
 ;; Docstrings go in comments, never in a `def` form: clz's `def` has no
 ;; docstring arity and silently binds the string as the value.
 
@@ -201,9 +207,22 @@
 ;; A placeholder's simplified result can itself be another still-open
 ;; placeholder, so finalizing by copying content bakes in a stale snapshot.
 ;; Placeholders finalize as `:alias` indirections resolved at read time.
+;; A visited set, not a depth bound: `derive1` makes the pool cyclic on
+;; purpose, so an alias component that closes on itself would spin here
+;; forever (it is a `recur`, so a hang, not an overflow — art/clz#231).
+;; Measured alias chains are length <= 2 and no cycle is reachable from the
+;; public API today, so this is a guard on an invariant, not a hot-path
+;; behaviour change: the empty-set literal is a constant and nothing is
+;; allocated until an alias is actually followed.
 (defn- resolve-id [pool id]
-  (let [n (get pool id)]
-    (if (= (first n) :alias) (recur pool (second n)) id)))
+  (loop [cur id, seen #{}]
+    (let [n (get pool cur)]
+      (if (= (first n) :alias)
+        (if (contains? seen cur)
+          (throw (ex-info "resolve-id: alias cycle"
+                          {:type alias-cycle-type :id id :cycle-at cur}))
+          (recur (second n) (conj seen cur)))
+        cur))))
 
 (defn- node-of [pool id] (get pool (resolve-id pool id)))
 (defn- tag-of [pool id] (first (node-of pool id)))
@@ -512,38 +531,173 @@
 ;; iteratively: its length tracks repetitions matched (i.e. input length),
 ;; not grammar size, and plain recursion overflows clz's frame ceiling.
 
-(defn- delta-star-chain [state id]
-  (loop [cur id items []]
-    (let [node (node-of (:pool state) cur)]
-      (case (first node)
-        :zero-or-more {:tag :zero-or-more :children items}
-        :star-cons (let [[_ l r] node] (recur r (conj items (delta state l))))
-        :merge (let [[_ l r] node] (recur (if (nullable? state l) l r) items))
-        (throw (ex-info "delta: unexpected tag on repetition chain"
-                        {:id cur :tag (first node)}))))))
+
+;; Extraction is a *search for a finite nullable witness*, not a walk of a
+;; tree (art/clz#231). `derive1` deliberately makes the pool cyclic, and on
+;; a left-recursive nullable grammar the preferred branch of a nullable
+;; `:choice`/`:merge` can lead straight back into the node being extracted.
+;;
+;; Why a search terminates, and terminates with an answer: `lfp-nullable`
+;; starts every node at `false`, so a node becomes nullable only through a
+;; *finite* derivation. Every node reported nullable therefore has at least
+;; one finite witness, and trying the other nullable branch when the
+;; preferred one closes a cycle is guaranteed to find it.
+;;
+;; Results are `[:tree t]` or `[:cycle id]`. `[:cycle id]` is internal and
+;; never reaches the public tree: it propagates up to the nearest choice
+;; point, which tries its remaining nullable candidate. `active` is the set
+;; of resolved ids on the *current path* — siblings each receive the parent
+;; set, so a node shared between two branches of a DAG is not mistaken for
+;; a cycle.
+;;
+;; Deterministic branch policy is unchanged: left-first among nullable
+;; candidates, and the right branch is taken only when the left is not
+;; nullable or cannot produce a finite witness.
+
+(declare delta-result)
+
+(defn- cycle-result? [r] (= (first r) :cycle))
+
+;; Left-first over the nullable candidates, `[branch-tag id]` pairs. Returns
+;; the first finite witness, or the last cycle if every candidate cycles.
+(defn- first-finite [state node-id node-tag candidates active]
+  (when (empty? candidates)
+    ;; Neither branch nullable, yet extraction reached this node — the
+    ;; caller violated `delta`'s "only on a nullable node" contract.
+    (throw (ex-info "delta: called on a non-nullable or unknown node"
+                    {:id node-id :tag node-tag})))
+  (loop [cs candidates, last-cycle nil]
+    (if (empty? cs)
+      last-cycle
+      (let [[tag id] (first cs)
+            r (delta-result state id active)]
+        (if (cycle-result? r)
+          (recur (rest cs) r)
+          [:tree tag (second r)])))))
+
+;; The repetition chain stays a loop, not recursion: its length tracks
+;; input repetitions, so recursing it would reintroduce the input-length
+;; overflow that art/clz#198 removed. `seen` guards the right spine; left
+;; items are extracted with the spine so far on their active path.
+(defn- delta-star-chain [state id active]
+  ;; `alts` is an explicit stack of un-taken nullable `:merge` branches,
+  ;; each `[cur items seen]`. A both-nullable `:merge` inside the chain used
+  ;; to commit to its left branch with no way back, so if that branch
+  ;; cycled the whole chain reported a cycle even though the right branch
+  ;; held a finite witness — the `:star-cons` right-branch's left item is an
+  ;; `:eps-tree`, i.e. finite by construction. Backtracking is a stack
+  ;; rather than recursion on purpose: chain length tracks input
+  ;; repetitions, so recursing per link would reintroduce the
+  ;; input-length overflow art/clz#198 removed.
+  (loop [cur id, items [], seen #{}, alts ()]
+    (let [pool (:pool state)
+          rcur (resolve-id pool cur)
+          resume (fn [fallback]
+                   (if-let [a (first alts)]
+                     [:resume a]
+                     fallback))]
+      (if (or (contains? active rcur) (contains? seen rcur))
+        (let [r (resume [:cycle rcur])]
+          (if (= (first r) :resume)
+            (let [[c i sn] (second r)] (recur c i sn (rest alts)))
+            r))
+        (let [node (get pool rcur)
+              seen' (conj seen rcur)]
+          (case (first node)
+            :zero-or-more [:tree {:tag :zero-or-more :children items}]
+            :star-cons (let [[_ l r] node
+                             lr (delta-result state l (into active seen'))]
+                         (if (cycle-result? lr)
+                           (let [r' (resume lr)]
+                             (if (= (first r') :resume)
+                               (let [[c i sn] (second r')] (recur c i sn (rest alts)))
+                               r'))
+                           (recur r (conj items (second lr)) seen' alts)))
+            :merge (let [[_ l r] node
+                         nl (nullable? state l)
+                         nr (nullable? state r)]
+                     (cond
+                       ;; left-first, right kept as a resume point
+                       (and nl nr) (recur l items seen' (conj alts [r items seen']))
+                       nl (recur l items seen' alts)
+                       :else (recur r items seen' alts)))
+            (throw (ex-info "delta: unexpected tag on repetition chain"
+                            {:id rcur :tag (first node)}))))))))
+
+(defn- delta-result [state id active]
+  (let [pool (:pool state)
+        rid (resolve-id pool id)]
+    (if (contains? active rid)
+      [:cycle rid]
+      (let [node (get pool rid)
+            active' (conj active rid)]
+        (case (first node)
+          :epsilon [:tree {:tag :epsilon}]
+          :eps-tree [:tree (second node)]
+          ;; A node still being computed by an enclosing `derive1` has no
+          ;; value yet, so no finite witness runs through it — the same
+          ;; boundary as a cycle. `nullable-of` reports `:pending` as
+          ;; non-nullable, so this should be unreachable; it is a boundary,
+          ;; not a throw, so that if it is ever reached an enclosing choice
+          ;; recovers instead of the parse dying.
+          :pending [:cycle rid]
+          :sequence (let [[_ l r] node
+                          lr (delta-result state l active')]
+                      (if (cycle-result? lr)
+                        lr
+                        (let [rr (delta-result state r active')]
+                          (if (cycle-result? rr)
+                            rr
+                            [:tree {:tag :sequence
+                                    :children [(second lr) (second rr)]}]))))
+          :choice (let [[_ l r] node
+                        cands (cond-> []
+                                (nullable? state l) (conj [:left l])
+                                (nullable? state r) (conj [:right r]))
+                        r' (first-finite state rid (first node) cands active')]
+                    (if (cycle-result? r')
+                      r'
+                      [:tree {:tag :choice :branch (second r') :child (nth r' 2)}]))
+          ;; `:merge` is internal and never reaches the output tree, so the
+          ;; surviving branch is spliced in without a wrapper.
+          :merge (let [[_ l r] node
+                       cands (cond-> []
+                               (nullable? state l) (conj [:left l])
+                               (nullable? state r) (conj [:right r]))
+                       r' (first-finite state rid (first node) cands active')]
+                   (if (cycle-result? r') r' [:tree (nth r' 2)]))
+          :zero-or-more [:tree {:tag :zero-or-more :children []}]
+          ;; `active`, NOT `active'`: the chain loop re-visits this very node
+          ;; as its first step and tracks the spine in its own `seen`, so
+          ;; handing it a set that already contains `rid` makes it report a
+          ;; cycle immediately (caught by the `a*` control leg).
+          :star-cons (delta-star-chain state rid active)
+          :recursive (let [[_ label body] node
+                           br (delta-result state body active')]
+                       (if (cycle-result? br)
+                         br
+                         [:tree {:tag :nonterminal :label label
+                                 :child (second br)}]))
+          :nonterminal-cont (let [[_ label body] node
+                                  br (delta-result state body active')]
+                              (if (cycle-result? br)
+                                br
+                                [:tree {:tag :nonterminal :label label
+                                        :child (second br)}]))
+          :reference (let [[_ _ target] node]
+                       (delta-result state target active'))
+          (throw (ex-info "delta: called on a non-nullable or unknown node"
+                          {:id rid :tag (first node)})))))))
 
 (defn- delta [state id]
-  (let [node (node-of (:pool state) id)]
-    (case (first node)
-      :epsilon {:tag :epsilon}
-      :eps-tree (second node)
-      :sequence (let [[_ l r] node]
-                  {:tag :sequence :children [(delta state l) (delta state r)]})
-      :choice (let [[_ l r] node]
-                (if (nullable? state l)
-                  {:tag :choice :branch :left :child (delta state l)}
-                  {:tag :choice :branch :right :child (delta state r)}))
-      :merge (let [[_ l r] node]
-               (if (nullable? state l) (delta state l) (delta state r)))
-      :zero-or-more {:tag :zero-or-more :children []}
-      :star-cons (delta-star-chain state id)
-      :recursive (let [[_ label body] node]
-                   {:tag :nonterminal :label label :child (delta state body)})
-      :nonterminal-cont (let [[_ label body] node]
-                          {:tag :nonterminal :label label :child (delta state body)})
-      :reference (let [[_ _ target] node] (delta state target))
-      (throw (ex-info "delta: called on a non-nullable or unknown node"
-                      {:id id :tag (first node)})))))
+  (let [r (delta-result state id #{})]
+    (if (cycle-result? r)
+      ;; Contradicts the nullable least fixed point: the node was reported
+      ;; nullable, so a finite witness must exist. Loud rather than a
+      ;; fabricated tree.
+      (throw (ex-info "delta: nullable node has no finite witness"
+                      {:type no-finite-witness-type :id id :cycle-at (second r)}))
+      (second r))))
 
 ;; ── parse ─────────────────────────────────────────────────────────────
 
