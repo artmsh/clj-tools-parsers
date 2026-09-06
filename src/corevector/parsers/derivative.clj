@@ -14,7 +14,8 @@
 
    `parse` returns an immutable EDN derivation tree (art/clz#176) or `nil`
    for rejection."
-  (:refer-clojure :exclude [empty sequence]))
+  (:refer-clojure :exclude [empty sequence])
+  (:require [corevector.parsers.unicode :as unicode]))
 
 ;; ── Error types (art/clz#179) ─────────────────────────────────────────
 ;; Spelled out in full, never via `::` — clz's auto-resolved-keyword reader
@@ -119,40 +120,10 @@
   [:reference label])
 
 ;; ── Unicode scalar decoding (art/clz#177) ─────────────────────────────
-;; JVM/bb strings are UTF-16 (`nth` is code-unit indexed, astral scalars
-;; arrive as a surrogate pair); clz strings are UTF-8 (`nth` is byte
-;; indexed, astral scalars decode in one call). `(count (str c))` is the
-;; native step width on both. Decoding yields one-scalar strings, so
-;; nothing downstream touches char literals or raw string walking.
+;; Shared with the other engines: see corevector.parsers.unicode.
 
-(defn- decode-scalars [s]
-  (let [n (count s)]
-    (loop [i 0 acc []]
-      (if (>= i n)
-        acc
-        (let [c (nth s i)
-              cp (int c)
-              ;; A high surrogate is half a scalar and consumes two code units
-              ;; — but ONLY when a low surrogate actually follows. That guard
-              ;; is load-bearing twice: an unpaired high surrogate at the end
-              ;; of the string used to run `subs` past the end
-              ;; (StringIndexOutOfBoundsException — a non-ex-info failure, and
-              ;; so a hole in this namespace's typed-error contract), and one
-              ;; followed by anything else used to fold that character into a
-              ;; bogus two-unit "scalar", silently losing it. Unpaired halves
-              ;; now decode as single code units, which is what an unpaired
-              ;; LOW surrogate has always done here. clz never takes this
-              ;; branch: `nth` there returns a whole decoded scalar, so `cp`
-              ;; is a code point and lone surrogates cannot be represented.
-              paired? (and (>= cp 55296) (<= cp 56319)
-                           (< (inc i) n)
-                           (let [next-cp (int (nth s (inc i)))]
-                             (and (>= next-cp 56320) (<= next-cp 57343))))
-              step (if paired? 2 (count (str c)))]
-          (recur (+ i step) (conj acc (subs s i (+ i step)))))))))
-
-(defn- one-scalar-string? [x]
-  (and (string? x) (= 1 (count (decode-scalars x)))))
+(def ^:private decode-scalars unicode/decode-scalars)
+(def ^:private one-scalar-string? unicode/one-scalar-string?)
 
 ;; ── Derived constructors ──────────────────────────────────────────────
 

@@ -1,0 +1,49 @@
+(ns corevector.parsers.unicode
+  "Unicode scalar decoding shared by every engine in this library
+   (art/clz#177).
+
+   JVM/bb strings are UTF-16 (`seq` yields code units, astral scalars
+   arrive as a surrogate pair); clz strings are UTF-8 (`seq` yields whole
+   decoded codepoints). Decoding yields one-scalar strings, so nothing
+   downstream touches char literals or raw string walking.")
+
+(defn decode-scalars
+  "Split `s` into a vector of one-Unicode-scalar strings. `nil` and `\"\"`
+   both decode to `[]`."
+  [s]
+  ;; A `seq` walk, not an index walk: clz's `subs` is codepoint-indexed and
+  ;; so O(i) per call, which made the former `(subs s i (+ i step))` loop
+  ;; quadratic in input length there (measured: 16000 ASCII scalars took
+  ;; 3.3s to decode, versus 19ms this way). `seq` steps one element per
+  ;; `next` on every runtime — one UTF-16 code unit on JVM/bb, one decoded
+  ;; codepoint on clz — and `str` of an element is that element's string.
+  (loop [cs (seq s) acc []]
+    (if (nil? cs)
+      acc
+      (let [c (first cs)
+            cp (int c)
+            more (next cs)
+            ;; A high surrogate is half a scalar and pairs with the NEXT
+            ;; element — but ONLY when that element is a low surrogate. That
+            ;; guard is load-bearing twice: an unpaired high surrogate at the
+            ;; end of the string used to run past the end
+            ;; (StringIndexOutOfBoundsException — a non-ex-info failure, and
+            ;; so a hole in the library's typed-error contract), and one
+            ;; followed by anything else used to fold that element into a
+            ;; bogus two-unit "scalar", silently losing it. Unpaired halves
+            ;; decode as single elements, which is what an unpaired LOW
+            ;; surrogate has always done here. clz never takes this branch:
+            ;; its elements are whole decoded codepoints, so `cp` is never in
+            ;; the surrogate range and lone surrogates cannot be represented.
+            paired? (and (>= cp 55296) (<= cp 56319)
+                         (some? more)
+                         (let [next-cp (int (first more))]
+                           (and (>= next-cp 56320) (<= next-cp 57343))))]
+        (if paired?
+          (recur (next more) (conj acc (str c (first more))))
+          (recur more (conj acc (str c))))))))
+
+(defn one-scalar-string?
+  "True when `x` is a string holding exactly one Unicode scalar."
+  [x]
+  (and (string? x) (= 1 (count (decode-scalars x)))))
