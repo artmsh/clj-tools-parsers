@@ -17,7 +17,8 @@ bb test || fail=1
 echo
 echo "── clz ────────────────────────────────────"
 clz_out=$(clz -L src -L test test test/corevector/parsers_scaffold_test.clj \
-                                  test/corevector/parsers/derivative_test.clj 2>&1) || fail=1
+                                  test/corevector/parsers/derivative_test.clj \
+                                  test/corevector/parsers/packrat_test.clj 2>&1) || fail=1
 echo "$clz_out" | tail -4
 if ! echo "$clz_out" | grep -Eq '^Ran [1-9][0-9]* tests\.$' ||
    ! echo "$clz_out" | grep -q ' 0 failures, 0 errors'; then
@@ -27,6 +28,7 @@ fi
 echo
 echo "── benchmark corpus (informational only, art/clz#195 §3) ──"
 clz -L src bench/derivative_bench.clj || true
+clz -L src bench/packrat_bench.clj || true
 
 echo
 if [ "$fail" -eq 0 ]; then
