@@ -132,7 +132,7 @@
 ;; would be permanently uncompilable no matter how generous the derivative
 ;; engine's own budget is (art/clz#198). Balanced halving keeps depth
 ;; O(log n) — the same log-depth-combiner-tree lesson as
-;; clz.parsing.derivative-incremental's nested-CPS ceiling.
+;; tools.parsers.derivative-incremental's combiner tree.
 (defn- balanced-cat [terms]
   (let [n (count terms)]
     (if (= n 1)

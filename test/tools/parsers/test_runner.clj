@@ -4,12 +4,16 @@
   (:require [clojure.test :as t]
             tools.parsers-scaffold-test
             tools.parsers.derivative-test
-            tools.parsers.packrat-test))
+            tools.parsers.packrat-test
+            tools.parsers.lalr-test
+            tools.parsers.combinators-test))
 
 (def suites
   ['tools.parsers-scaffold-test
    'tools.parsers.derivative-test
-   'tools.parsers.packrat-test])
+   'tools.parsers.packrat-test
+   'tools.parsers.lalr-test
+   'tools.parsers.combinators-test])
 
 (defn -main [& _]
   (let [{:keys [fail error]} (apply t/run-tests suites)]
