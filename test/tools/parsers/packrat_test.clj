@@ -1,7 +1,7 @@
-(ns corevector.parsers.packrat-test
+(ns tools.parsers.packrat-test
   (:refer-clojure :exclude [sequence])
   (:require [clojure.test :refer [deftest is]]
-            [corevector.parsers.packrat
+            [tools.parsers.packrat
              :refer [epsilon any terminal sequence choice zero-or-more
                      and-predicate not-predicate recursive reference
                      literal optional one-or-more end-of-input
@@ -13,7 +13,7 @@
 
 (defn- rejection-reason [expr]
   (let [d (ex-data-of #(compile-grammar expr))]
-    (when (= :corevector.parsers.packrat/invalid-grammar (:type d))
+    (when (= :tools.parsers.packrat/invalid-grammar (:type d))
       (:reason d))))
 
 ;; ── Leaves ────────────────────────────────────────────────────────────
@@ -539,7 +539,7 @@
                         (recursive :E (choice (sequence (sequence (reference :E) (terminal "+"))
                                                         (terminal "1"))
                                               (terminal "1")))))]
-    (is (= :corevector.parsers.packrat/invalid-grammar (:type d)))
+    (is (= :tools.parsers.packrat/invalid-grammar (:type d)))
     (is (= :left-recursion (:reason d)))
     (is (= :E (:label d)))
     (is (= [] (:path d))))
@@ -587,7 +587,7 @@
                 (choice (epsilon) (terminal "a"))
                 (recursive :E (choice (sequence (reference :E) (terminal "+")) (terminal "1")))]]
     (let [d (ex-data-of #(compile-grammar expr))]
-      (is (= :corevector.parsers.packrat/invalid-grammar (:type d)))
+      (is (= :tools.parsers.packrat/invalid-grammar (:type d)))
       (is (keyword? (:reason d)))
       (is (contains? d :form))
       (is (vector? (:path d))))))
@@ -597,7 +597,7 @@
 ;; public API, so the guard is driven against a synthetic pool, the same
 ;; way the derivative engine's `resolve-id` guard is.
 
-(def ^:private run* #'corevector.parsers.packrat/run)
+(def ^:private run* #'tools.parsers.packrat/run)
 
 (deftest same-position-reentry-is-a-typed-error-not-a-spin
   (let [state {:pool {0 [:recursive :S 1]
@@ -610,7 +610,7 @@
                :memo {}
                :furthest nil}
         d (ex-data-of #(run* state 0))]
-    (is (= :corevector.parsers.packrat/left-recursion (:type d)))
+    (is (= :tools.parsers.packrat/left-recursion (:type d)))
     (is (= :S (:label d)))
     (is (= 0 (:position d)))))
 

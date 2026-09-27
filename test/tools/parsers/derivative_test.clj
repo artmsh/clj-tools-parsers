@@ -1,7 +1,7 @@
-(ns corevector.parsers.derivative-test
+(ns tools.parsers.derivative-test
   (:refer-clojure :exclude [empty sequence])
   (:require [clojure.test :refer [deftest is]]
-            [corevector.parsers.derivative
+            [tools.parsers.derivative
              :refer [epsilon empty terminal sequence choice zero-or-more
                      recursive reference literal optional one-or-more
                      compile-grammar parse parse-stats]]))
@@ -342,7 +342,7 @@
 ;; ── invalid-grammar (art/clz#179) ─────────────────────────────────────
 
 (deftest malformed-forms-are-rejected
-  (is (= {:type :corevector.parsers.derivative/invalid-grammar
+  (is (= {:type :tools.parsers.derivative/invalid-grammar
           :reason :malformed-form
           :form 42
           :path []}
@@ -352,7 +352,7 @@
   (is (= :malformed-form (:reason (ex-data-of (fn [] (compile-grammar [:epsilon :extra])))))))
 
 (deftest malformed-form-reports-the-path-to-the-offending-subexpression
-  (is (= {:type :corevector.parsers.derivative/invalid-grammar
+  (is (= {:type :tools.parsers.derivative/invalid-grammar
           :reason :malformed-form
           :form [:nope]
           :path [2 1]}
@@ -365,7 +365,7 @@
   (is (= :malformed-terminal (:reason (ex-data-of (fn [] (compile-grammar (terminal 97))))))))
 
 (deftest unbound-and-out-of-scope-references-are-rejected
-  (is (= {:type :corevector.parsers.derivative/invalid-grammar
+  (is (= {:type :tools.parsers.derivative/invalid-grammar
           :reason :invalid-reference
           :form [:reference :S]
           :path []
@@ -404,7 +404,7 @@
                      (terminal "a")
                      (range 5000))
         data (ex-data-of (fn [] (compile-grammar deep)))]
-    (is (= :corevector.parsers.derivative/invalid-grammar (:type data)))
+    (is (= :tools.parsers.derivative/invalid-grammar (:type data)))
     (is (= :excessive-nesting-depth (:reason data)))
     (is (= 5001 (:depth data)))
     (is (= 5000 (:max-depth data)))))
@@ -418,7 +418,7 @@
 (deftest a-runaway-step-trips-the-state-limit
   (let [g (compile-grammar (zero-or-more (terminal "a")))
         data (ex-data-of (fn [] (parse g "aaa" {:max-states 3})))]
-    (is (= :corevector.parsers.derivative/state-limit-exceeded (:type data)))
+    (is (= :tools.parsers.derivative/state-limit-exceeded (:type data)))
     (is (= 3 (:max-states data)))
     (is (= 4 (:states-allocated data)))
     (is (= 0 (:step data)))))
@@ -432,21 +432,21 @@
   ;; survives the early steps and trips on a later one.
   (let [g (compile-grammar ambiguous)
         data (ex-data-of (fn [] (parse g "aaaa" {:max-states 15})))]
-    (is (= :corevector.parsers.derivative/state-limit-exceeded (:type data)))
+    (is (= :tools.parsers.derivative/state-limit-exceeded (:type data)))
     (is (= 2 (:step data)))
     (is (= 16 (:states-allocated data)))))
 
 ;; ── invalid-options (art/clz#179) ─────────────────────────────────────
 
 (deftest malformed-option-maps-are-rejected
-  (is (= {:type :corevector.parsers.derivative/invalid-options
+  (is (= {:type :tools.parsers.derivative/invalid-options
           :reason :non-integer
           :option :max-states
           :value :lots}
          (ex-data-of (fn [] (parse (compile-grammar (terminal "a")) "a" {:max-states :lots})))))
   (is (= :non-positive
          (:reason (ex-data-of (fn [] (parse (compile-grammar (terminal "a")) "a" {:max-states 0}))))))
-  (is (= {:type :corevector.parsers.derivative/invalid-options
+  (is (= {:type :tools.parsers.derivative/invalid-options
           :reason :unknown-key
           :option :max-nodes
           :value 5}
@@ -455,7 +455,7 @@
 (deftest an-options-argument-that-is-not-a-map-is-rejected
   ;; The closed `:reason` enum has no "not a map" member, so this reuses
   ;; `:unknown-key` and reports the whole argument as the offending option.
-  (is (= {:type :corevector.parsers.derivative/invalid-options
+  (is (= {:type :tools.parsers.derivative/invalid-options
           :reason :unknown-key
           :option nil}
          (ex-data-of (fn [] (parse (compile-grammar (terminal "a")) "a" nil)))))
@@ -501,7 +501,7 @@
   (let [s (apply str (repeat 50 "a"))
         g (compile-grammar (literal s))
         data (ex-data-of (fn [] (parse g s {:max-states 20})))]
-    (is (= :corevector.parsers.derivative/state-limit-exceeded (:type data)))
+    (is (= :tools.parsers.derivative/state-limit-exceeded (:type data)))
     (is (= 20 (:max-states data)))
     (is (= 21 (:states-allocated data)))
     (is (= 3 (:step data)))))
@@ -522,7 +522,7 @@
   ;; separate, potentially-forgotten check.
   (let [g (compile-grammar (literal "hello"))
         data (ex-data-of (fn [] (parse-stats g "hello" {:max-states 1})))]
-    (is (= :corevector.parsers.derivative/state-limit-exceeded (:type data)))))
+    (is (= :tools.parsers.derivative/state-limit-exceeded (:type data)))))
 
 ;; ── Cyclic pool graphs (art/clz#231) ──────────────────────────────────
 ;; `derive1` makes the derivative of a left-recursive nullable grammar a
@@ -594,19 +594,19 @@
     (is (= :left (:branch t)))
     (is (= t (parse g "")))))
 
-(def ^:private resolve-id* #'corevector.parsers.derivative/resolve-id)
+(def ^:private resolve-id* #'tools.parsers.derivative/resolve-id)
 
 (deftest resolve-id-detects-alias-cycles-instead-of-spinning
   ;; The second hazard in art/clz#231. Unbounded `recur` through `:alias`
   ;; links is a loop, not an overflow, so an alias cycle HANGS — untestable
   ;; without a guard. Asserted here as a unit rather than only in the repro
   ;; script, which has to skip it on clz.
-  (is (= :corevector.parsers.derivative/alias-cycle
+  (is (= :tools.parsers.derivative/alias-cycle
          (:type (ex-data-of #(resolve-id* {1 [:alias 2] 2 [:alias 1]} 1)))))
-  (is (= :corevector.parsers.derivative/alias-cycle
+  (is (= :tools.parsers.derivative/alias-cycle
          (:type (ex-data-of #(resolve-id* {1 [:alias 1]} 1)))))
   ;; rho shape: a tail leading into a cycle, entered from outside it
-  (is (= :corevector.parsers.derivative/alias-cycle
+  (is (= :tools.parsers.derivative/alias-cycle
          (:type (ex-data-of #(resolve-id* {1 [:alias 2] 2 [:alias 3] 3 [:alias 2]} 1))))))
 
 (deftest resolve-id-still-resolves-long-acyclic-chains
@@ -630,7 +630,7 @@
     ;; deterministic
     (is (= (parse g "aaa") (parse g "aaa")))))
 
-(def ^:private delta-star-chain* #'corevector.parsers.derivative/delta-star-chain)
+(def ^:private delta-star-chain* #'tools.parsers.derivative/delta-star-chain)
 
 ;; The backtracking added for the stage-7 finding is reached only when a
 ;; nullable `:merge` inside a repetition chain has a left branch that

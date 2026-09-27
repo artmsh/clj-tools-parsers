@@ -21,7 +21,7 @@
 ;; reject; that case must ACCEPT, so a swallow-the-error stub still fails
 ;; this script.
 
-(require '[corevector.parsers.derivative :as d])
+(require '[tools.parsers.derivative :as d])
 
 (def ^:private public-tags
   #{:epsilon :terminal :sequence :choice :zero-or-more :nonterminal})
@@ -161,7 +161,7 @@
 ;; rather than overflowing. Reported as its own expectation.
 
 (println "\n# subject: resolve-id on a cyclic alias component")
-(let [resolve-id (resolve 'corevector.parsers.derivative/resolve-id)]
+(let [resolve-id (resolve 'tools.parsers.derivative/resolve-id)]
   (cond
     skip-hang-probe?
     (println "  skipped (--skip-hang-probe)")

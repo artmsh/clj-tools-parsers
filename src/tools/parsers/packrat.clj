@@ -1,4 +1,4 @@
-(ns corevector.parsers.packrat
+(ns tools.parsers.packrat
   "Portable packrat parser: memoized parsing expression grammars (PEG).
 
    Runs unmodified on JVM Clojure, Babashka and clz. No dependencies beyond
@@ -23,17 +23,17 @@
 
    `parse` returns an immutable EDN derivation tree or `nil` for rejection."
   (:refer-clojure :exclude [sequence])
-  (:require [corevector.parsers.unicode :as unicode]))
+  (:require [tools.parsers.unicode :as unicode]))
 
 ;; ── Error types ───────────────────────────────────────────────────────
 ;; Spelled out in full, never via `::` — clz's auto-resolved-keyword reader
 ;; does not qualify to the enclosing namespace (art/clz#201).
 
 (def ^:private invalid-grammar-type
-  :corevector.parsers.packrat/invalid-grammar)
+  :tools.parsers.packrat/invalid-grammar)
 
 (def ^:private left-recursion-type
-  :corevector.parsers.packrat/left-recursion)
+  :tools.parsers.packrat/left-recursion)
 
 ;; Docstrings go in comments, never in a `def` form: clz's `def` has no
 ;; docstring arity and silently binds the string as the value.
@@ -339,7 +339,7 @@
 (defn compile-grammar
   "Validate a grammar expression and compile it to an opaque, immutable,
    reusable grammar value. Throws `ex-info` of type
-   `:corevector.parsers.packrat/invalid-grammar` on any rejection."
+   `:tools.parsers.packrat/invalid-grammar` on any rejection."
   [expr]
   (check-depth expr)
   (let [[ctx root] (intern-node {:pool {} :next-id 0 :sources {}} {} expr [])

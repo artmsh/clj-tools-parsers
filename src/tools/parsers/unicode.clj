@@ -1,4 +1,4 @@
-(ns corevector.parsers.unicode
+(ns tools.parsers.unicode
   "Unicode scalar decoding shared by every engine in this library
    (art/clz#177).
 

@@ -2,7 +2,7 @@
 ;;
 ;; Reference only — clz.parsing.lalr is a clz-language builtin
 ;; (src/clz/parsing/lalr.clj in the clz repo, embedded in its compiler), not
-;; part of this repo's src/corevector/parsers/* (packrat, derivative,
+;; part of this repo's src/tools/parsers/* (packrat, derivative,
 ;; unicode). This file does not run against this repo's code; it's kept here
 ;; as a worked example of an SLR/LALR table-generation API shape, moved over
 ;; from clz's examples/lalr_table_demo.clj.

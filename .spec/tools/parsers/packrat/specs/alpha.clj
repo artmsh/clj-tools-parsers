@@ -1,7 +1,7 @@
-(ns corevector.parsers.packrat.specs.alpha
+(ns tools.parsers.packrat.specs.alpha
   "Optional clojure.spec.alpha (spec1) definitions for
-   corevector.parsers.packrat. Same ground rules as the derivative engine's
-   sibling file (corevector.parsers.derivative.specs.alpha): JVM Clojure +
+   tools.parsers.packrat. Same ground rules as the derivative engine's
+   sibling file (tools.parsers.derivative.specs.alpha): JVM Clojure +
    Babashka ONLY (clz has no clojure.spec.alpha), lives under `.spec/` off
    the project's `:paths`, never required by the library, loaded
    explicitly:
@@ -17,7 +17,7 @@
    deliberately not duplicated here.
 
    Every spec is registered under the SOURCE namespace's keywords
-   (`:corevector.parsers.packrat/tree`), written `::p/...` here. Every map
+   (`:tools.parsers.packrat/tree`), written `::p/...` here. Every map
    spec pairs `s/keys` with an `exact-keys` predicate because README pins
    each tree node as an exact map and `s/keys` is open by design.
 
@@ -26,7 +26,7 @@
    `:malformed-form`/`:malformed-terminal` rejections with a spec error —
    run the library's error tests uninstrumented."
   (:require [clojure.spec.alpha :as s]
-            [corevector.parsers.packrat :as p]))
+            [tools.parsers.packrat :as p]))
 
 ;; ---------------------------------------------------------------------------
 ;; Helpers
@@ -39,7 +39,7 @@
     (fn [m] (and (map? m) (= ks (set (keys m)))))))
 
 ;; One Unicode scalar, JVM/bb-only spelling; an unpaired surrogate half
-;; counts as one, matching corevector.parsers.unicode/decode-scalars.
+;; counts as one, matching tools.parsers.unicode/decode-scalars.
 (defn one-scalar-string?
   [x]
   (and (string? x)
@@ -190,8 +190,8 @@
 ;; invalid-grammar's `:left-recursion` REASON) is unreachable from the
 ;; public API but is part of the documented type set.
 (s/def ::p/error-type
-  #{:corevector.parsers.packrat/invalid-grammar
-    :corevector.parsers.packrat/left-recursion})
+  #{:tools.parsers.packrat/invalid-grammar
+    :tools.parsers.packrat/left-recursion})
 
 (s/def ::p/type ::p/error-type)
 
@@ -217,7 +217,7 @@
                               #{:type :reason :form :path :label}
                               #{:type :reason :form :path :depth :max-depth}}
                             (set (keys m))))
-         #(= :corevector.parsers.packrat/invalid-grammar (:type %))
+         #(= :tools.parsers.packrat/invalid-grammar (:type %))
          #(contains? invalid-grammar-reasons (:reason %))
          (fn [m] (case (:reason m)
                    (:invalid-reference :left-recursion) (contains? m :label)
@@ -233,7 +233,7 @@
 
 (s/def ::p/left-recursion-data
   (s/and (exact-keys :type :id :label :position)
-         #(= :corevector.parsers.packrat/left-recursion (:type %))
+         #(= :tools.parsers.packrat/left-recursion (:type %))
          #(or (nil? (:label %)) (keyword? (:label %)))
          (s/keys :req-un [::p/type ::p/id ::p/position])))
 
