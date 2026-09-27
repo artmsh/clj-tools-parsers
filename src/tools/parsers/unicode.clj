@@ -47,3 +47,19 @@
   "True when `x` is a string holding exactly one Unicode scalar."
   [x]
   (and (string? x) (= 1 (count (decode-scalars x)))))
+
+(defn scalar->char
+  "The host character for `scalar`, a one-Unicode-scalar string, or `scalar`
+   itself when the host has no single character for it. clz characters are
+   whole scalars, so there it is always a character; JVM/bb characters are
+   UTF-16 code units, so an astral scalar (a surrogate pair) stays a string."
+  [scalar]
+  (if (= 1 (count scalar)) (first scalar) scalar))
+
+(defn well-formed?
+  "True when string `s` round-trips through `decode-scalars`. Always true on
+   JVM/bb (a string is its UTF-16 units); false on clz for malformed UTF-8
+   (e.g. from `slurp`), which clz decodes to U+FFFD per maximal subpart —
+   re-encoding that is not the original bytes (art/clz#427, #436)."
+  [s]
+  (= s (apply str (decode-scalars s))))
