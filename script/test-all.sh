@@ -22,7 +22,9 @@ clz_out=$(clz -L src -L test test test/tools/parsers_scaffold_test.clj \
                                   test/tools/parsers/cyk_test.clj \
                                   test/tools/parsers/earley_test.clj \
                                   test/tools/parsers/llk_test.clj \
-                                  test/tools/parsers/swarm_test.clj 2>&1) || fail=1
+                                  test/tools/parsers/swarm_test.clj \
+                                  test/tools/parsers/lalr_test.clj \
+                                  test/tools/parsers/combinators_test.clj 2>&1) || fail=1
 echo "$clz_out" | tail -4
 # `clz test` reports a file that fails to read or compile and carries on
 # with the rest, so a green summary alone does not prove every file ran.
@@ -33,6 +35,27 @@ fi
 if ! echo "$clz_out" | grep -Eq '^Ran [1-9][0-9]* tests[ .]' ||
    ! echo "$clz_out" | grep -q ' 0 failures, 0 errors'; then
   fail=1
+fi
+
+echo
+echo "── derivative-incremental (optional dep) ──"
+# The one namespace with a dependency (corevector-incremental). Own alias,
+# runner and legs, so a checkout without the sibling stays green: skipped,
+# not failed, when it is absent.
+inc_root=../corevector-incremental
+if [ ! -d "$inc_root" ]; then
+  echo "skipped — $inc_root not checked out"
+else
+  clojure -M:incremental || fail=1
+  bb incremental || fail=1
+  # Script mode: `clz test` ignores -L (art/clz#328). It also reports a
+  # namespace that failed to load as 0 tests, hence the count check.
+  clz_inc_out=$(clz -L src -L test -L "$inc_root/src" script/clz-incremental.clj 2>&1) || fail=1
+  echo "$clz_inc_out" | tail -3
+  if ! echo "$clz_inc_out" | grep -Eq '^Ran [1-9][0-9]* tests[ .]' ||
+     ! echo "$clz_inc_out" | grep -q ' 0 failures, 0 errors'; then
+    fail=1
+  fi
 fi
 
 echo
