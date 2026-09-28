@@ -190,6 +190,8 @@
 ;; so longer inputs take the portable engine — slower (and CYK is O(n³)
 ;; anyway), but bounded by the heap. Dynamic, so a caller
 ;; that knows its trees are shallow can rebind it. Unused off clz.
+;; Stopgap for clz ≤ v51; clz PR #457 makes the native reconstruction
+;; iterative, after which this guard goes.
 ;; (Comment, not docstring: clz's `def` has no docstring arity.)
 (def ^:dynamic *native-max-scalars* 2000)
 

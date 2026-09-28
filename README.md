@@ -534,11 +534,13 @@ engine. The public contract is the same on every host:
 - Native throws (bare strings) are rethrown as the same `ex-info`s the
   portable path raises; portable validation makes them unreachable in
   practice.
-- Inputs longer than `*native-max-scalars*` (default 2000) take the portable
-  engine: the native tree reconstruction recurses on the native stack and
-  segfaults the process somewhere past 3000 levels of tree depth. Rebind it
-  when your trees are known to be shallow. Inputs that are not well-formed
-  UTF-8 (clz only) also take the portable engine.
+- **Stopgap:** inputs longer than `*native-max-scalars*` (a public dynamic
+  var, default 2000) take the portable engine. On clz ≤ v51 the native tree
+  reconstruction recurses on the native stack and segfaults the process
+  somewhere past 3000 levels of tree depth. clz PR #457 makes it iterative;
+  once clz builds with that fix are the floor, the guard goes. Until then,
+  rebind it when your trees are known to be shallow. Inputs that are not
+  well-formed UTF-8 (clz only) also take the portable engine.
 
 Note for `.cljc` authors: clz has **both** the `:clj` and `:clz` features, and
 `#?(:clj a :clz b)` picks `a` on clz — put the `:clz` branch first.
