@@ -168,8 +168,8 @@
 
 ;; Tree depth is bounded by the heap, not the host call stack: the recursive
 ;; reconstruction threw StackOverflowError (not an Exception) on JVM here, and
-;; clz's native engine segfaults past ~3000 levels, so on clz this input is
-;; long enough to take the portable engine (*native-max-scalars*).
+;; clz's native engine segfaulted past ~3000 levels before v52 (art/clz#457).
+;; On clz this exercises the native path.
 (deftest deep-tree-does-not-overflow
   (let [g (e/compile-grammar {:start :S :rules {:S [["(" :S ")"] []]}})
         n 8000

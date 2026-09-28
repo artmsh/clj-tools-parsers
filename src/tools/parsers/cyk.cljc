@@ -183,18 +183,6 @@
         (when (contains? (nth (nth rows n) 0) start)
           (reconstruct rows start 0 n))))))
 
-;; Longest input (in Unicode scalars) that `parse` hands to clz's native
-;; engine. Its tree reconstruction recurses on the native stack, like the
-;; native Earley engine's, which segfaults the process (uncatchable) between
-;; 3000 and 4000 levels of tree depth; CYK depth is at most the input length,
-;; so longer inputs take the portable engine — slower (and CYK is O(n³)
-;; anyway), but bounded by the heap. Dynamic, so a caller
-;; that knows its trees are shallow can rebind it. Unused off clz.
-;; Stopgap for clz ≤ v51; clz PR #457 makes the native reconstruction
-;; iterative, after which this guard goes.
-;; (Comment, not docstring: clz's `def` has no docstring arity.)
-(def ^:dynamic *native-max-scalars* 2000)
-
 #?(:clz
    (defn- rethrow-native
      "Native builtins throw bare strings; rethrow as this namespace's ex-info.
@@ -213,8 +201,7 @@
    this call and its handle released before returning."
   [g input]
   (check-input input)
-  #?(:clz (if (and (<= (count input) *native-max-scalars*)
-                   (unicode/well-formed? input))
+  #?(:clz (if (unicode/well-formed? input)
             (let [h (try (clz/cyk-compile (:spec g))
                          (catch Exception e (rethrow-native e input)))]
               (try (clz/cyk-parse h input)

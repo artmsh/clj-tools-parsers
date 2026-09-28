@@ -290,17 +290,6 @@
     (when-let [ref (accepting-item g chart n)]
       (reconstruct g chart ref))))
 
-;; Longest input (in Unicode scalars) that `parse` hands to clz's native
-;; engine. Its tree reconstruction recurses on the native stack and crashes
-;; the process (segfault, uncatchable) somewhere between 3000 and 4000 levels
-;; of tree depth; depth grows with input length, so longer inputs take the
-;; portable engine — slower, but bounded by the heap. Dynamic, so a caller
-;; that knows its trees are shallow can rebind it. Unused off clz.
-;; Stopgap for clz ≤ v51; clz PR #457 makes the native reconstruction
-;; iterative, after which this guard goes.
-;; (Comment, not docstring: clz's `def` has no docstring arity.)
-(def ^:dynamic *native-max-scalars* 2000)
-
 #?(:clz
    (defn- rethrow-native
      "Native builtins throw bare strings; rethrow as this namespace's ex-info.
@@ -321,8 +310,7 @@
    returning."
   [g input]
   (check-input input)
-  #?(:clz (if (and (<= (count input) *native-max-scalars*)
-                   (unicode/well-formed? input))
+  #?(:clz (if (unicode/well-formed? input)
             (let [h (try (clz/earley-compile (:spec g))
                          (catch Exception e (rethrow-native e input)))]
               (try (clz/earley-parse h input)
