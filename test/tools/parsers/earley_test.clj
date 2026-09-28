@@ -146,6 +146,32 @@
          (first (compile-error {:start :S :rules {:S [[:my/nt]]}})))))
 
 (deftest parse-rejects-non-string-input
-  (let [d (try (parse {:start :S :rules {:S [[\a]]}} [\a]) nil
-               (catch Exception ex (ex-data ex)))]
-    (is (= :tools.parsers.earley/invalid-input (:type d)))))
+  (testing "the native engine's message verbatim, on both engines"
+    (let [g (e/compile-grammar {:start :S :rules {:S [[\a]]}})]
+      (doseq [f [e/parse-grammar e/parse-portable]
+              input [nil [\a] :a]]
+        (let [[msg data] (try (f g input) nil
+                              (catch Exception ex [(ex-message ex) (ex-data ex)]))]
+          (is (= "earley-parse: second argument must be a string" msg))
+          (is (= :tools.parsers.earley/invalid-input (:type data))))))))
+
+(deftest portable-engine-matches-parse
+  (doseq [[spec inputs] [[{:start :E :rules {:E [[:E \+ :T] [:T]] :T [[:T \* :F] [:F]]
+                                             :F [["(" :E ")"] [\x]]}}
+                          ["x" "x+x*x" "(x+x)*x" "x+"]]
+                         [{:start :S :rules {:S [[:S :S] [\a] []]}} ["" "a" "aaa"]]
+                         [{:start :S :rules {:S [[:A :B]] :A [[] [\a]] :B [[\b]]}} ["b" "ab" ""]]
+                         [{:start :S :rules {:S [["😀é" \a]]}} ["😀éa" "😀é"]]]]
+    (let [g (e/compile-grammar spec)]
+      (doseq [input inputs]
+        (is (= (e/parse-grammar g input) (e/parse-portable g input)) input)))))
+
+;; Tree depth is bounded by the heap, not the host call stack: the recursive
+;; reconstruction threw StackOverflowError (not an Exception) on JVM here, and
+;; clz's native engine segfaults past ~3000 levels, so on clz this input is
+;; long enough to take the portable engine (*native-max-scalars*).
+(deftest deep-tree-does-not-overflow
+  (let [g (e/compile-grammar {:start :S :rules {:S [["(" :S ")"] []]}})
+        n 8000
+        t (e/parse-grammar g (str (apply str (repeat n "(")) (apply str (repeat n ")"))))]
+    (is (= n (loop [t t d 0] (if-let [c (second (:children t))] (recur c (inc d)) d))))))

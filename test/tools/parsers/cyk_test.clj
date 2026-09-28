@@ -137,6 +137,20 @@
       (is (= reason (:reason data)) (pr-str spec)))))
 
 (deftest parse-rejects-non-string-input
-  (let [d (try (cyk/parse (cyk/compile ab) [\a \b]) nil
-               (catch Exception e (ex-data e)))]
-    (is (= :tools.parsers.cyk/invalid-input (:type d)))))
+  (testing "the native engine's message verbatim, on both engines"
+    (let [g (cyk/compile ab)]
+      (doseq [f [cyk/parse cyk/parse-portable]
+              input [nil [\a \b] :ab]]
+        (let [[msg data] (try (f g input) nil
+                              (catch Exception e [(ex-message e) (ex-data e)]))]
+          (is (= "cyk-parse: second argument must be a string" msg))
+          (is (= :tools.parsers.cyk/invalid-input (:type data))))))))
+
+(deftest portable-engine-matches-parse
+  (doseq [[spec inputs] [[anbn ["ab" "aabb" "aab" ""]]
+                         [ambiguous ["a" "aaa" "aaaaa"]]
+                         [balanced-parens ["()" "(()())" "(()"]]
+                         [{:start :S :rules [[:S] [:A \a]]} ["" "a"]]]]
+    (let [g (cyk/compile spec)]
+      (doseq [input inputs]
+        (is (= (cyk/parse g input) (cyk/parse-portable g input)) input)))))

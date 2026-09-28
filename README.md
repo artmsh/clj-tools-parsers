@@ -1,7 +1,9 @@
 # tools.parsers
 
 Portable Clojure parser engines, extracted from clz. Each runs unmodified on
-**JVM Clojure**, **Babashka**, and **clz**.
+**JVM Clojure**, **Babashka**, and **clz**
+(cyk and earley take clz's native engines there — see
+[Native fast path on clz](#native-fast-path-on-clz)).
 The engines have no dependencies beyond `clojure.core` and no atoms or
 mutable refs; the one exception is the optional
 [`tools.parsers.derivative-incremental`](#toolsparsersderivative-incremental).
@@ -256,8 +258,11 @@ reported by `parse-stats` is the witness. See
 # tools.parsers.cyk
 
 CYK recognizer + single-tree reconstruction for grammars in Chomsky Normal
-Form. Ported from clz's native engine (art/clz#456); a clz-only differential
-gate (below) pins it to that engine's exact output.
+Form. On clz, `parse` runs clz's native Zig engine (see
+[Native fast path on clz](#native-fast-path-on-clz)); on JVM and Babashka it
+runs the portable port of that engine (art/clz#456), which the differential
+gate pins to the native engine's exact output. `parse-portable` forces the
+portable engine on any host.
 
 ```clojure
 (require '[tools.parsers.cyk :as cyk])
@@ -286,14 +291,20 @@ Errors are `ex-info`s of `:type :tools.parsers.cyk/invalid-grammar`, one
 message and `:reason` per CNF violation: `:missing-start`, `:empty-rule`,
 `:rhs-too-long`, `:unit-rule`, `:mixed-rhs`, `:epsilon-not-start`,
 `:epsilon-start-on-rhs`, `:bad-symbol`. A non-string input to `parse` throws
-`:tools.parsers.cyk/invalid-input`.
+`:tools.parsers.cyk/invalid-input` with the native message, `"cyk-parse:
+second argument must be a string"`.
 
 Cost: O(n³·|binary rules|) time, O(n²·|N|) space.
 
 # tools.parsers.earley
 
 Earley chart parser for **arbitrary CFGs**: left recursion, ambiguity, ε
-anywhere. Ported from clz's native engine (art/clz#456), same trees.
+anywhere. On clz, `parse-grammar` runs clz's native Zig engine (see
+[Native fast path on clz](#native-fast-path-on-clz)); on JVM and Babashka it
+runs the portable port of that engine (art/clz#456) — same trees.
+`parse-portable` forces the portable engine on any host. A non-string input
+throws `:tools.parsers.earley/invalid-input`, `"earley-parse: second argument
+must be a string"`.
 
 ```clojure
 (require '[tools.parsers.earley :as e])
@@ -503,14 +514,45 @@ There is no release operation: the compiled grammar is immutable data.
 the path, e.g. `clz -L src -L examples examples/earley_demo.clj` or
 `bb --classpath src:examples examples/earley_demo.clj`.
 
-# Native-engine differential gate (clz only)
+# Native fast path on clz
 
-`script/clz-differential.clj` checks cyk and earley against clz's native
-`clz/cyk-*` / `clz/earley-*` builtins, while a clz that has them exists:
-random CNF (incl. nullable start) and arbitrary CFGs (ε, left/right
-recursion, ambiguity families, string sugar, non-ASCII incl. astral) plus
-invalid specs with one violation each. It asserts `=` on the full tree, `nil`,
-or error message, and exits non-zero on any divergence.
+clz ships native Zig CYK and Earley engines, hundreds of times faster than the
+portable ones running in clz's interpreter (CYK on 200 chars: ~30 ms native
+vs ~20 s portable). `tools.parsers.cyk` and `tools.parsers.earley` are
+`.cljc`: under clz's `:clz` reader feature, `parse` / `parse-grammar` hand the
+input to `clz/cyk-*` / `clz/earley-*`; everywhere else they run the portable
+engine. The public contract is the same on every host:
+
+- `compile` / `compile-grammar` always validate portably and return the
+  portable immutable value, so compile errors are identical everywhere and
+  there is still no release operation.
+- On clz, each `parse` compiles the spec natively, parses, and releases the
+  native handle in a `finally` — no handle outlives the call (the native
+  registry is process-global). Native compile+release costs ~0.8 ms (CYK) /
+  ~2 ms (Earley) per call on small grammars; a short parse costs far less,
+  so for many tiny inputs that overhead dominates.
+- Native throws (bare strings) are rethrown as the same `ex-info`s the
+  portable path raises; portable validation makes them unreachable in
+  practice.
+- Inputs longer than `*native-max-scalars*` (default 2000) take the portable
+  engine: the native tree reconstruction recurses on the native stack and
+  segfaults the process somewhere past 3000 levels of tree depth. Rebind it
+  when your trees are known to be shallow. Inputs that are not well-formed
+  UTF-8 (clz only) also take the portable engine.
+
+Note for `.cljc` authors: clz has **both** the `:clj` and `:clz` features, and
+`#?(:clj a :clz b)` picks `a` on clz — put the `:clz` branch first.
+
+## Differential gate (clz only)
+
+`script/clz-differential.clj` keeps the two engines honest now that both
+ship: on clz it runs the raw `clz/cyk-*` / `clz/earley-*` builtins, the
+portable engine (`parse-portable`) and the public API side by side on random
+CNF (incl. nullable start) and arbitrary CFGs (ε, left/right recursion,
+ambiguity families, string sugar, non-ASCII incl. astral), invalid specs with
+one violation each, and non-string parse inputs. It asserts all three `=` —
+full tree, `nil`, or error message — and exits non-zero on any divergence.
+`script/test-all.sh` runs it at 500 cases per engine with a fixed seed.
 
 ```sh
 clz -L src script/clz-differential.clj [cases-per-engine] [seed]

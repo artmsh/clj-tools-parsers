@@ -38,6 +38,18 @@ if ! echo "$clz_out" | grep -Eq '^Ran [1-9][0-9]* tests[ .]' ||
 fi
 
 echo
+echo "── clz: native vs portable cyk/earley (differential gate) ──"
+# On clz, tools.parsers.{cyk,earley} dispatch to the native Zig engines; this
+# pins the portable engines (used on JVM/bb) to them — full trees, rejects and
+# error messages. Fixed seed, CI-sized; run larger by hand (see the script).
+gate_out=$(clz -L src script/clz-differential.clj 500 20260928 2>&1) || fail=1
+echo "$gate_out" | grep -E '^(cyk|earley): |^divergences'
+if ! echo "$gate_out" | grep -q '^divergences: 0$'; then
+  echo "$gate_out" | tail -20
+  fail=1
+fi
+
+echo
 echo "── derivative-incremental (optional dep) ──"
 # The one namespace with a dependency (corevector-incremental). Own alias,
 # runner and legs, so a checkout without the sibling stays green: skipped,

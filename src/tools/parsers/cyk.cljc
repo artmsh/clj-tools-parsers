@@ -2,9 +2,12 @@
   "Portable Cocke–Younger–Kasami (CYK) parser for context-free grammars in
    Chomsky Normal Form (CNF).
 
-   Runs unmodified on JVM Clojure, Babashka and clz. Ported from clz's native
-   engine (art/clz#456); accept/reject, error messages and the chosen tree
-   match it exactly.
+   Runs on JVM Clojure, Babashka and clz. On clz, `parse` dispatches to the
+   native Zig engine (`clz/cyk-*`), hundreds of times faster; elsewhere it runs the
+   portable engine, a port of that engine (art/clz#456) whose accept/reject,
+   error messages and chosen tree match it exactly. `parse-portable` forces
+   the portable engine on any host. `compile` validates portably on every
+   host, so compile errors are identical everywhere.
 
    A spec is `{:start :S :rules [rule ...]}`, each rule one of:
 
@@ -82,7 +85,7 @@
     (when-not (keyword? start) (invalid :bad-symbol {:start start}))
     (when-not (vector? rules) (invalid :missing-start {}))
     (let [g (reduce add-rule
-                    {:start start :start-nullable false
+                    {:spec spec :start start :start-nullable false
                      :term-rules [] :bin-rules []}
                     rules)]
       ;; A nullable start on a RHS would be silently misparsed by the len≥1
@@ -136,22 +139,41 @@
                (conj rows (mapv #(combine-cell rows (:bin-rules g) % len)
                                 (range (inc (- n len))))))))))
 
-(defn- reconstruct [rows a i len]
-  (let [bp (get (nth (nth rows len) i) a)]
-    (if (string? bp)
-      {:nt a :leaf (unicode/scalar->char bp)}
-      (let [[split b c] bp]
-        {:nt a
-         :children [(reconstruct rows b i split)
-                    (reconstruct rows c (+ i split) (- len split))]}))))
+(defn- reconstruct
+  "The tree for nonterminal `a` over span (`i`, `len`). Iterative, with an
+   explicit work stack of `[:visit a i len]` / `[:build a]` frames and a stack
+   of finished subtrees, so tree depth is bounded by the heap, not the host's
+   call stack. Both stacks are lists: clz vector `pop` is O(n)."
+  [rows a i len]
+  (loop [work (list [:visit a i len]) done ()]
+    (if-let [frame (first work)]
+      (let [work (rest work)
+            nt (nth frame 1)]
+        (if (= :build (nth frame 0))
+          (let [right (first done)
+                left (second done)]
+            (recur work (cons {:nt nt :children [left right]} (rest (rest done)))))
+          (let [i (nth frame 2)
+                len (nth frame 3)
+                bp (get (nth (nth rows len) i) nt)]
+            (if (string? bp)
+              (recur work (cons {:nt nt :leaf (unicode/scalar->char bp)} done))
+              (let [split (nth bp 0)]
+                (recur (cons [:visit (nth bp 1) i split]
+                             (cons [:visit (nth bp 2) (+ i split) (- len split)]
+                                   (cons [:build nt] work)))
+                       done))))))
+      (first done))))
 
-(defn parse
-  "Parse `input` against compiled grammar `g`: one parse tree on accept,
-   `nil` on reject. The empty input is accepted iff the start is nullable."
-  [g input]
+(defn- check-input [input]
   (when-not (string? input)
-    (throw (ex-info "parse: second argument must be a string"
-                    {:type invalid-input-type :input input})))
+    (throw (ex-info "cyk-parse: second argument must be a string"
+                    {:type invalid-input-type :input input}))))
+
+(defn parse-portable
+  "`parse` on the portable engine, whatever the host."
+  [g input]
+  (check-input input)
   (let [scalars (unicode/decode-scalars input)
         n (count scalars)
         start (:start g)]
@@ -160,3 +182,41 @@
       (let [rows (fill-table g scalars)]
         (when (contains? (nth (nth rows n) 0) start)
           (reconstruct rows start 0 n))))))
+
+;; Longest input (in Unicode scalars) that `parse` hands to clz's native
+;; engine. Its tree reconstruction recurses on the native stack, like the
+;; native Earley engine's, which segfaults the process (uncatchable) between
+;; 3000 and 4000 levels of tree depth; CYK depth is at most the input length,
+;; so longer inputs take the portable engine — slower (and CYK is O(n³)
+;; anyway), but bounded by the heap. Dynamic, so a caller
+;; that knows its trees are shallow can rebind it. Unused off clz.
+;; (Comment, not docstring: clz's `def` has no docstring arity.)
+(def ^:dynamic *native-max-scalars* 2000)
+
+#?(:clz
+   (defn- rethrow-native
+     "Native builtins throw bare strings; rethrow as this namespace's ex-info.
+      `compile` has already validated the spec, so this is a backstop."
+     [e input]
+     (let [msg (if (string? e) e (or (ex-message e) (str e)))
+           reason (some (fn [[r m]] (when (= m msg) r)) messages)]
+       (throw (ex-info msg (if reason
+                             {:type invalid-grammar-type :reason reason}
+                             {:type invalid-input-type :input input}))))))
+
+(defn parse
+  "Parse `input` against compiled grammar `g`: one parse tree on accept,
+   `nil` on reject. The empty input is accepted iff the start is nullable.
+   On clz this runs the native engine: the spec is compiled natively for
+   this call and its handle released before returning."
+  [g input]
+  (check-input input)
+  #?(:clz (if (and (<= (count input) *native-max-scalars*)
+                   (unicode/well-formed? input))
+            (let [h (try (clz/cyk-compile (:spec g))
+                         (catch Exception e (rethrow-native e input)))]
+              (try (clz/cyk-parse h input)
+                   (catch Exception e (rethrow-native e input))
+                   (finally (clz/cyk-release h))))
+            (parse-portable g input))
+     :default (parse-portable g input)))

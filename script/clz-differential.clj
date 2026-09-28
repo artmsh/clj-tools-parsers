@@ -1,14 +1,17 @@
-;; Differential gate: tools.parsers.{cyk,earley} against clz's native engines
-;; (`clz/cyk-*`, `clz/earley-*`), which this library replaces (art/clz#456).
-;; Runs ONLY on a clz that still has those builtins (v51 does).
+;; Differential gate: the portable engines in tools.parsers.{cyk,earley}
+;; against clz's native engines (`clz/cyk-*`, `clz/earley-*`), which remain the
+;; clz fast path (art/clz#456). Runs ONLY on clz; test-all.sh runs it at a
+;; CI-sized count.
 ;;
 ;;   clz -L src script/clz-differential.clj [cases-per-engine] [seed]
 ;;
 ;; Generates random grammars + inputs (nullable, left/right-recursive,
-;; ambiguous, non-ASCII incl. astral, multi-scalar string sugar) and invalid
-;; specs with exactly one violation each, then asserts the port's result `=`
-;; the builtin's: the full tree, `nil`, or the error message. Exits 1 on any
-;; divergence, printing a repro for each.
+;; ambiguous, non-ASCII incl. astral, multi-scalar string sugar), invalid
+;; specs with exactly one violation each, and non-string parse inputs. Per
+;; case it asserts three results `=`: the raw builtins, the portable engine
+;; (`parse-portable`) and the public API (native dispatch through `compile`
+;; validation) — the full tree, `nil`, or the error message. Exits non-zero
+;; on any divergence, printing a repro for each.
 
 (require '[tools.parsers.cyk :as cyk]
          '[tools.parsers.earley :as earley])
@@ -43,17 +46,19 @@
 
 ;; ── Outcomes ──────────────────────────────────────────────────────────
 
+(defn- error-message [e] (if (string? e) e (ex-message e)))
+
 (defn run-builtin [compile-fn parse-fn release-fn spec input]
-  (let [h (try (compile-fn spec) (catch Exception e {:error e}))]
+  (let [h (try (compile-fn spec) (catch Exception e {:error (error-message e)}))]
     (if (and (map? h) (contains? h :error))
       [:error (:error h)]
-      (try (parse-fn h input) (finally (release-fn h))))))
+      (try (parse-fn h input)
+           (catch Exception e [:error (error-message e)])
+           (finally (release-fn h))))))
 
 (defn run-port [compile-fn parse-fn spec input]
-  (let [g (try (compile-fn spec) (catch Exception e {:port-error (ex-message e)}))]
-    (if (and (map? g) (contains? g :port-error))
-      [:error (:port-error g)]
-      (parse-fn g input))))
+  (try (parse-fn (compile-fn spec) input)
+       (catch Exception e [:error (error-message e)])))
 
 (defn outcome [r]
   (cond (nil? r) :reject
@@ -63,13 +68,16 @@
 (def stats (atom {}))
 (def divergences (atom []))
 
-(defn check! [engine family spec input native port]
+(defn check! [engine family spec input native port public]
   (swap! stats update-in [engine family (outcome native)] (fnil inc 0))
-  (when (some #(> (int %) 127) (seq input))
+  (when (and (string? input) (some #(> (int %) 127) (seq input)))
     (swap! stats update-in [engine :non-ascii-input (outcome native)] (fnil inc 0)))
-  (when-not (= native port)
+  (when-not (= native port public)
     (swap! divergences conj {:engine engine :family family :spec spec :input input
-                             :native native :port port})))
+                             :native native :port port :public public})))
+
+;; Parse-time errors: the argument check must match the builtins verbatim.
+(def bad-inputs [nil [\a] :a 42])
 
 ;; ── CYK ───────────────────────────────────────────────────────────────
 
@@ -117,6 +125,7 @@
 (defn cyk-case! [family spec input]
   (check! :cyk family spec input
           (run-builtin clz/cyk-compile clz/cyk-parse clz/cyk-release spec input)
+          (run-port cyk/compile cyk/parse-portable spec input)
           (run-port cyk/compile cyk/parse spec input)))
 
 (def cyk-invalid
@@ -131,6 +140,7 @@
 
 (defn run-cyk! []
   (doseq [spec cyk-invalid] (cyk-case! :invalid spec "a"))
+  (doseq [input bad-inputs] (cyk-case! :bad-input {:start :S :rules [[:S \a]]} input))
   (loop [i 0]
     (when (< i cases)
       (let [nullable? (chance 25)
@@ -212,6 +222,7 @@
 (defn earley-case! [family spec input]
   (check! :earley family spec input
           (run-builtin clz/earley-compile clz/earley-parse clz/earley-release spec input)
+          (run-port earley/compile-grammar earley/parse-portable spec input)
           (run-port earley/compile-grammar earley/parse-grammar spec input)))
 
 (def earley-invalid
@@ -236,6 +247,7 @@
 
 (defn run-earley! []
   (doseq [spec earley-invalid] (earley-case! :invalid spec "a"))
+  (doseq [input bad-inputs] (earley-case! :bad-input {:start :S :rules {:S [[\a]]}} input))
   (loop [i 0]
     (when (< i cases)
       (let [pick (rnd-int 100)]

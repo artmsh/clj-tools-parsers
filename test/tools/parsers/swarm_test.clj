@@ -27,16 +27,23 @@
                        :terminal-rule-prob 0.5 :recursion-shape :mixed}
             g (swarm/generate-grammar features)
             nts (set (map :lhs (:productions g)))]
+        ;; One assertion per property per grammar (offenders collected into
+        ;; the value), so the assertion count does not drift with the random
+        ;; production count.
         (is (contains? nts (:start g)) "start symbol has at least one production")
-        (doseq [{:keys [lhs rhs]} (:productions g)]
-          (is (contains? nts lhs) "every lhs is a declared nonterminal")
-          (is (or (and (= (count rhs) 1) (char? (first rhs)))
-                  (and (= (count rhs) 2) (contains? nts (first rhs)) (contains? nts (second rhs))))
-              (str "rhs is CNF-legal: " rhs)))
-        (doseq [nt nts]
-          (is (some (fn [p] (and (= (:lhs p) nt) (= (count (:rhs p)) 1)))
-                    (:productions g))
-              (str nt " has a terminal base case (guarantees a derivation exists)")))))))
+        (is (= [] (vec (remove (fn [{:keys [lhs rhs]}]
+                                 (and (contains? nts lhs)
+                                      (or (and (= (count rhs) 1) (char? (first rhs)))
+                                          (and (= (count rhs) 2)
+                                               (contains? nts (first rhs))
+                                               (contains? nts (second rhs))))))
+                               (:productions g))))
+            "every production is CNF-legal over declared nonterminals")
+        (is (= [] (vec (remove (fn [nt]
+                                 (some (fn [p] (and (= (:lhs p) nt) (= (count (:rhs p)) 1)))
+                                       (:productions g)))
+                               nts)))
+            "every nonterminal has a terminal base case (guarantees a derivation exists)")))))
 
 ;; S -> AC | AB, C -> SB, A -> a, B -> b  (the a^n b^n grammar, ambiguous at S).
 ;; No docstring on this def: clz's `def` has no docstring arity and silently

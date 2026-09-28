@@ -2,9 +2,13 @@
   "Portable Earley chart parser for arbitrary context-free grammars (Earley
    1970): left recursion, ε-productions anywhere, ambiguity.
 
-   Runs unmodified on JVM Clojure, Babashka and clz. Ported from clz's native
-   engine (art/clz#456); accept/reject, error messages and the chosen tree
-   match it exactly.
+   Runs on JVM Clojure, Babashka and clz. On clz, `parse-grammar` dispatches
+   to the native Zig engine (`clz/earley-*`), hundreds of times faster; elsewhere it runs
+   the portable engine, a port of that engine (art/clz#456) whose
+   accept/reject, error messages and chosen tree match it exactly.
+   `parse-portable` forces the portable engine on any host.
+   `compile-grammar` validates portably on every host, so compile errors are
+   identical everywhere.
 
    A spec is `{:start :S :rules {nonterminal [production ...]}}`; a
    production is a vector of symbols — a keyword (nonterminal), a char (one
@@ -16,7 +20,8 @@
    `{:leaf c}`; an ε node is `{:nt :A :children []}`. Ambiguity resolves by
    first-write-wins item dedup per chart set, which also terminates left
    recursion; nullable nonterminals use the Aycock–Horspool fix."
-  (:require [tools.parsers.unicode :as unicode]))
+  (:require [clojure.string]
+            [tools.parsers.unicode :as unicode]))
 
 ;; Spelled out in full, never via `::` — clz's auto-resolved-keyword reader
 ;; does not qualify to the enclosing namespace (art/clz#201).
@@ -96,7 +101,8 @@
                    (str "unknown nonterminal " sym " referenced on a right-hand side")
                    {:nt sym})))
       (when-not (contains? rules start) (invalid :start-has-no-productions {}))
-      {:start start
+      {:spec spec
+       :start start
        :productions productions
        :by-lhs (reduce (fn [m id] (update m (:lhs (nth productions id)) (fnil conj []) id))
                        {}
@@ -219,30 +225,106 @@
             [n i]
             (recur (inc i))))))))
 
-(defn- reconstruct
-  "The subtree of the completed item at `ref`: walk its pred chain back to
-   dot 0, collecting children right to left. O(tree size)."
+(defn- children-of
+  "Walk the completed item at `ref` back along its pred chain to dot 0:
+   `[nt children]`, children left to right, each a finished `{:leaf c}` node
+   or the `[set idx]` ref of a completed child item."
   [g chart [s idx]]
   (let [item (nth (nth (:items chart) s) idx)]
     (loop [cur item children ()]
       (let [[_ dot _ pred child] cur]
         (if (zero? dot)
-          {:nt (:lhs (nth (:productions g) (nth item 0))) :children (vec children)}
+          [(:lhs (nth (:productions g) (nth item 0))) (vec children)]
           (recur (nth (nth (:items chart) (nth pred 0)) (nth pred 1))
-                 (cons (if (string? child)
-                         {:leaf (unicode/scalar->char child)}
-                         (reconstruct g chart child))
+                 (cons (if (string? child) {:leaf (unicode/scalar->char child)} child)
                        children)))))))
 
-(defn parse-grammar
-  "Parse `input` against compiled grammar `g`: one deterministic parse tree
-   on accept, `nil` on reject."
-  [g input]
+(defn- reconstruct
+  "The tree of the completed item at `ref`. Iterative, with an explicit work
+   stack of `[:visit ref]` / `[:build nt children n-refs]` frames and a stack
+   of finished subtrees, so tree depth is bounded by the heap, not the host's
+   call stack. Both stacks are lists: clz vector `pop` is O(n). O(tree size)."
+  [g chart ref]
+  (loop [work (list [:visit ref]) done ()]
+    (if-let [frame (first work)]
+      (let [work (rest work)]
+        (if (= :visit (nth frame 0))
+          (let [[nt children] (children-of g chart (nth frame 1))
+                refs (filter vector? children)]
+            ;; Refs are pushed so the leftmost is visited first; its subtree
+            ;; therefore ends up deepest in `done`.
+            (recur (reduce (fn [w r] (cons [:visit r] w))
+                           (cons [:build nt children (count refs)] work)
+                           (reverse refs))
+                   done))
+          (let [nt (nth frame 1)
+                n-refs (nth frame 3)
+                ;; Pop the n-refs most recent subtrees, back into left-to-right order.
+                [subtrees done] (loop [k n-refs d done acc ()]
+                                  (if (zero? k)
+                                    [acc d]
+                                    (recur (dec k) (rest d) (cons (first d) acc))))]
+            (recur work
+                   (cons {:nt nt
+                          :children (loop [cs (seq (nth frame 2)) ts subtrees out []]
+                                      (if cs
+                                        (if (vector? (first cs))
+                                          (recur (next cs) (rest ts) (conj out (first ts)))
+                                          (recur (next cs) ts (conj out (first cs))))
+                                        out))}
+                         done)))))
+      (first done))))
+
+(defn- check-input [input]
   (when-not (string? input)
-    (throw (ex-info "parse-grammar: second argument must be a string"
-                    {:type invalid-input-type :input input})))
+    (throw (ex-info "earley-parse: second argument must be a string"
+                    {:type invalid-input-type :input input}))))
+
+(defn parse-portable
+  "`parse-grammar` on the portable engine, whatever the host."
+  [g input]
+  (check-input input)
   (let [scalars (unicode/decode-scalars input)
         n (count scalars)
         chart (build-chart g scalars)]
     (when-let [ref (accepting-item g chart n)]
       (reconstruct g chart ref))))
+
+;; Longest input (in Unicode scalars) that `parse` hands to clz's native
+;; engine. Its tree reconstruction recurses on the native stack and crashes
+;; the process (segfault, uncatchable) somewhere between 3000 and 4000 levels
+;; of tree depth; depth grows with input length, so longer inputs take the
+;; portable engine — slower, but bounded by the heap. Dynamic, so a caller
+;; that knows its trees are shallow can rebind it. Unused off clz.
+;; (Comment, not docstring: clz's `def` has no docstring arity.)
+(def ^:dynamic *native-max-scalars* 2000)
+
+#?(:clz
+   (defn- rethrow-native
+     "Native builtins throw bare strings; rethrow as this namespace's ex-info.
+      `compile-grammar` has already validated the spec, so this is a backstop."
+     [e input]
+     (let [msg (if (string? e) e (or (ex-message e) (str e)))
+           reason (or (some (fn [[r m]] (when (= m msg) r)) messages)
+                      (when (clojure.string/starts-with? msg "unknown nonterminal")
+                        :unknown-nonterminal))]
+       (throw (ex-info msg (if reason
+                             {:type invalid-grammar-type :reason reason}
+                             {:type invalid-input-type :input input}))))))
+
+(defn parse-grammar
+  "Parse `input` against compiled grammar `g`: one deterministic parse tree
+   on accept, `nil` on reject. On clz this runs the native engine: the spec
+   is compiled natively for this call and its handle released before
+   returning."
+  [g input]
+  (check-input input)
+  #?(:clz (if (and (<= (count input) *native-max-scalars*)
+                   (unicode/well-formed? input))
+            (let [h (try (clz/earley-compile (:spec g))
+                         (catch Exception e (rethrow-native e input)))]
+              (try (clz/earley-parse h input)
+                   (catch Exception e (rethrow-native e input))
+                   (finally (clz/earley-release h))))
+            (parse-portable g input))
+     :default (parse-portable g input)))
