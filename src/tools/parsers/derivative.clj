@@ -1,4 +1,4 @@
-(ns corevector.parsers.derivative
+(ns tools.parsers.derivative
   "Portable Brzozowski-derivative parser engine.
 
    Runs unmodified on JVM Clojure, Babashka and clz. No dependencies beyond
@@ -15,26 +15,26 @@
    `parse` returns an immutable EDN derivation tree (art/clz#176) or `nil`
    for rejection."
   (:refer-clojure :exclude [empty sequence])
-  (:require [corevector.parsers.unicode :as unicode]))
+  (:require [tools.parsers.unicode :as unicode]))
 
 ;; ── Error types (art/clz#179) ─────────────────────────────────────────
 ;; Spelled out in full, never via `::` — clz's auto-resolved-keyword reader
 ;; does not qualify to the enclosing namespace (art/clz#201).
 
 (def ^:private invalid-grammar-type
-  :corevector.parsers.derivative/invalid-grammar)
+  :tools.parsers.derivative/invalid-grammar)
 
 (def ^:private state-limit-type
-  :corevector.parsers.derivative/state-limit-exceeded)
+  :tools.parsers.derivative/state-limit-exceeded)
 
 (def ^:private invalid-options-type
-  :corevector.parsers.derivative/invalid-options)
+  :tools.parsers.derivative/invalid-options)
 
 (def ^:private alias-cycle-type
-  :corevector.parsers.derivative/alias-cycle)
+  :tools.parsers.derivative/alias-cycle)
 
 (def ^:private no-finite-witness-type
-  :corevector.parsers.derivative/no-finite-witness)
+  :tools.parsers.derivative/no-finite-witness)
 
 ;; Docstrings go in comments, never in a `def` form: clz's `def` has no
 ;; docstring arity and silently binds the string as the value.
@@ -120,7 +120,7 @@
   [:reference label])
 
 ;; ── Unicode scalar decoding (art/clz#177) ─────────────────────────────
-;; Shared with the other engines: see corevector.parsers.unicode.
+;; Shared with the other engines: see tools.parsers.unicode.
 
 (def ^:private decode-scalars unicode/decode-scalars)
 (def ^:private one-scalar-string? unicode/one-scalar-string?)
@@ -132,7 +132,7 @@
 ;; would be permanently uncompilable no matter how generous the derivative
 ;; engine's own budget is (art/clz#198). Balanced halving keeps depth
 ;; O(log n) — the same log-depth-combiner-tree lesson as
-;; clz.parsing.derivative-incremental's nested-CPS ceiling.
+;; tools.parsers.derivative-incremental's combiner tree.
 (defn- balanced-cat [terms]
   (let [n (count terms)]
     (if (= n 1)
@@ -361,7 +361,7 @@
 (defn compile-grammar
   "Validate a grammar expression and compile it to an opaque, immutable,
    reusable grammar value. Throws `ex-info` of type
-   `:corevector.parsers.derivative/invalid-grammar` on any rejection."
+   `:tools.parsers.derivative/invalid-grammar` on any rejection."
   [expr]
   (check-depth expr)
   (let [ctx0 {:pool {} :next-id 0 :sources {}}

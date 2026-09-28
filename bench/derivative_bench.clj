@@ -1,5 +1,5 @@
 #!/usr/bin/env clz --no-cache
-;; Benchmark corpus for corevector.parsers.derivative (art/clz#195, #182 §4).
+;; Benchmark corpus for tools.parsers.derivative (art/clz#195, #182 §4).
 ;;
 ;; Three grammar shapes, each swept across growing input lengths so the
 ;; growth curve is the artifact, not a single number (art/clz#195 §1):
@@ -20,7 +20,7 @@
 ;;                                                a tag, then commit normally
 ;;                                                (art/clz#195 §4)
 
-(require '[corevector.parsers.derivative :as d])
+(require '[tools.parsers.derivative :as d])
 
 (defn- timed [f]
   (let [t0 (System/currentTimeMillis)

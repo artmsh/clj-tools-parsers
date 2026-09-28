@@ -1,12 +1,12 @@
-(ns corevector.parsers.derivative.specs.alpha
+(ns tools.parsers.derivative.specs.alpha
   "Optional clojure.spec.alpha (spec1 — NOT `clojure.alpha.spec`/spec2, which
    is git-dep-only and never released to Maven Central) definitions for
-   corevector.parsers.derivative.
+   tools.parsers.derivative.
 
    JVM Clojure + Babashka ONLY. clz has no clojure.spec.alpha implementation
    at all, and the library itself must keep running there — so this file lives
    under `.spec/` (off the project's `:paths`), is never required by
-   corevector.parsers.derivative, and is never named on the test runner's
+   tools.parsers.derivative, and is never named on the test runner's
    command line. Load it explicitly:
 
      clj -Sdeps '{:aliases {:spec {:extra-paths [\".spec\"]}}}' -M:spec ...
@@ -30,7 +30,7 @@
 
    KEYWORD NAMESPACE. Every spec here is registered under the SOURCE
    namespace's keywords, so callers find them where they expect
-   (`:corevector.parsers.derivative/tree`, not `…specs.alpha/tree`). Inside
+   (`:tools.parsers.derivative/tree`, not `…specs.alpha/tree`). Inside
    THIS file that means `::d/tree` — a bare `::tree` would auto-resolve to
    this spec namespace and register in the wrong place.
 
@@ -50,7 +50,7 @@
    `:malformed-form`/`:malformed-terminal`/`:invalid-options` rejections with
    a spec error instead — run the library's error tests uninstrumented."
   (:require [clojure.spec.alpha :as s]
-            [corevector.parsers.derivative :as d]))
+            [tools.parsers.derivative :as d]))
 
 ;; ---------------------------------------------------------------------------
 ;; Helpers
@@ -230,9 +230,9 @@
 ;; is exactly the case worth catching in a spec, not accepting as "some
 ;; keyword or other".
 (s/def ::d/error-type
-  #{:corevector.parsers.derivative/invalid-grammar
-    :corevector.parsers.derivative/state-limit-exceeded
-    :corevector.parsers.derivative/invalid-options})
+  #{:tools.parsers.derivative/invalid-grammar
+    :tools.parsers.derivative/state-limit-exceeded
+    :tools.parsers.derivative/invalid-options})
 
 (s/def ::d/type ::d/error-type)
 
@@ -275,7 +275,7 @@
                               #{:type :reason :form :path :label}
                               #{:type :reason :form :path :depth :max-depth}}
                             (set (keys m))))
-         #(= :corevector.parsers.derivative/invalid-grammar (:type %))
+         #(= :tools.parsers.derivative/invalid-grammar (:type %))
          #(contains? invalid-grammar-reasons (:reason %))
          (fn [m] (case (:reason m)
                    :invalid-reference (contains? m :label)
@@ -292,7 +292,7 @@
 
 (s/def ::d/state-limit-data
   (s/and (exact-keys :type :states-allocated :max-states :step)
-         #(= :corevector.parsers.derivative/state-limit-exceeded (:type %))
+         #(= :tools.parsers.derivative/state-limit-exceeded (:type %))
          (s/keys :req-un [::d/type ::d/states-allocated ::d/max-states ::d/step])))
 
 ;; Two shapes. `validate-options`' first throw site — opts is not a map at all
@@ -303,7 +303,7 @@
 ;; tagged pair, so any predicate after it would be looking at a vector.
 (s/def ::d/invalid-options-data
   (s/and map?
-         #(= :corevector.parsers.derivative/invalid-options (:type %))
+         #(= :tools.parsers.derivative/invalid-options (:type %))
          #(contains? invalid-options-reasons (:reason %))
          (s/keys :req-un [::d/type])
          (s/or :non-map-opts (s/and (exact-keys :type :reason :option)

@@ -1,4 +1,10 @@
 {:paths ["src" "test"]
  :tasks
  {test {:doc  "Run the suite on Babashka"
-        :task (exec 'corevector.parsers.test-runner/-main)}}}
+        :task (exec 'tools.parsers.test-runner/-main)}
+  ;; Optional derivative-incremental suite. bb has no dependency resolution
+  ;; here, so the sibling checkout goes on the classpath by path;
+  ;; `script/test-all.sh` skips this task when it is absent.
+  incremental {:doc         "Run the optional derivative-incremental suite on Babashka"
+               :extra-paths ["../corevector-incremental/src"]
+               :task        (exec 'tools.parsers.incremental-runner/-main)}}}
