@@ -54,6 +54,14 @@ if ! echo "$gate_out" | grep -q '^divergences: 0$'; then
 fi
 
 echo
+echo "── derivative: fuzzer corpus (regression gate) ──"
+# 120 generated grammars, 478 probes with agreed accept/reject; the corpus
+# that caught art/clz#231. Gates on all three runtimes via exit code.
+clojure -M script/derivative-corpus.clj || fail=1
+bb -cp src script/derivative-corpus.clj || fail=1
+clz -L src script/derivative-corpus.clj || fail=1
+
+echo
 echo "── derivative-incremental (optional dep) ──"
 # The one namespace with a dependency (corevector-incremental). Own alias,
 # runner and legs, so a checkout without the sibling stays green: skipped,

@@ -1,0 +1,2457 @@
+[
+ {:seed 1
+  :probes [{:input "bbbcccccccccccccccc" :accept true}
+           {:input "cbbcccccccccccccccc" :accept false}
+           {:input "bbbccccccccccccccc" :accept true}
+           {:input "" :accept false}]
+  :grammar [:choice
+    [:sequence
+      [:terminal "b"]
+      [:recursive :S
+        [:choice
+          [:choice
+            [:sequence
+              [:sequence [:terminal "b"] [:terminal "b"]]
+              [:sequence [:terminal "c"] [:epsilon]]]
+            [:sequence
+              [:epsilon]
+              [:sequence [:terminal "c"] [:terminal "a"]]]]
+          [:sequence
+            [:reference :S]
+            [:choice [:terminal "c"] [:terminal "c"]]]]]]
+    [:sequence
+      [:sequence [:epsilon] [:terminal "a"]]
+      [:sequence
+        [:zero-or-more [:terminal "a"]]
+        [:zero-or-more [:choice
+          [:choice
+            [:sequence [:terminal "a"] [:epsilon]]
+            [:choice [:terminal "a"] [:terminal "b"]]]
+          [:sequence
+            [:terminal "a"]
+            [:choice [:terminal "c"] [:epsilon]]]]]]]]}
+ {:seed 2
+  :probes [{:input "bbcbbbbbbcba" :accept true}
+           {:input "cbcbbbbbbcba" :accept false}
+           {:input "bbcbbbbbbcb" :accept false}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:sequence
+        [:choice
+          [:sequence
+            [:choice
+              [:sequence [:terminal "b"] [:terminal "b"]]
+              [:choice [:terminal "b"] [:terminal "a"]]]
+            [:choice [:terminal "c"] [:zero-or-more [:terminal "c"]]]]
+          [:sequence [:terminal "b"] [:epsilon]]]
+        [:sequence
+          [:zero-or-more [:terminal "b"]]
+          [:sequence
+            [:epsilon]
+            [:sequence
+              [:sequence [:terminal "c"] [:terminal "b"]]
+              [:sequence [:terminal "a"] [:epsilon]]]]]]
+      [:sequence [:reference :S] [:terminal "c"]]]]}
+ {:seed 3
+  :probes [{:input "baababababb" :accept true}
+           {:input "caababababb" :accept false}
+           {:input "baabababab" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:terminal "b"]
+    [:sequence
+      [:sequence
+        [:terminal "a"]
+        [:choice
+          [:zero-or-more [:sequence [:terminal "b"] [:terminal "c"]]]
+          [:zero-or-more [:choice
+            [:terminal "b"]
+            [:sequence [:terminal "a"] [:terminal "b"]]]]]]
+      [:terminal "b"]]]}
+ {:seed 4
+  :probes [{:input "ccccccccc" :accept true}
+           {:input "acccccccc" :accept false}
+           {:input "cccccccc" :accept false}
+           {:input "" :accept true}]
+  :grammar [:zero-or-more [:choice
+    [:terminal "a"]
+    [:sequence
+      [:sequence [:terminal "c"] [:terminal "c"]]
+      [:terminal "c"]]]]}
+ {:seed 5
+  :probes [{:input "abcab" :accept true}
+           {:input "bbcab" :accept false}
+           {:input "abca" :accept true}
+           {:input "" :accept true}]
+  :grammar [:choice
+    [:sequence
+      [:sequence
+        [:recursive :S
+          [:choice
+            [:terminal "a"]
+            [:sequence
+              [:sequence [:terminal "b"] [:terminal "c"]]
+              [:reference :S]]]]
+        [:sequence
+          [:terminal "b"]
+          [:sequence
+            [:choice
+              [:choice [:terminal "c"] [:terminal "b"]]
+              [:terminal "b"]]
+            [:choice
+              [:terminal "a"]
+              [:sequence [:terminal "a"] [:terminal "b"]]]]]]
+      [:epsilon]]
+    [:epsilon]]}
+ {:seed 6
+  :probes [{:input "acacccccbccbaca" :accept true}
+           {:input "bcacccccbccbaca" :accept false}
+           {:input "acacccccbccbac" :accept true}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:sequence
+      [:sequence [:terminal "a"] [:terminal "c"]]
+      [:sequence
+        [:sequence
+          [:choice
+            [:terminal "b"]
+            [:sequence [:terminal "a"] [:zero-or-more [:terminal "c"]]]]
+          [:terminal "b"]]
+        [:sequence
+          [:terminal "c"]
+          [:sequence
+            [:terminal "c"]
+            [:choice
+              [:sequence [:terminal "b"] [:terminal "a"]]
+              [:sequence [:epsilon] [:terminal "b"]]]]]]]
+    [:recursive :S
+      [:choice
+        [:sequence [:zero-or-more [:terminal "a"]] [:terminal "c"]]
+        [:sequence [:terminal "c"] [:terminal "a"]]]]]}
+ {:seed 7
+  :probes [{:input "b" :accept true}
+           {:input "c" :accept false}
+           {:input "" :accept false}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:terminal "b"]
+      [:sequence
+        [:choice
+          [:terminal "a"]
+          [:sequence [:terminal "c"] [:terminal "a"]]]
+        [:sequence
+          [:reference :S]
+          [:choice
+            [:sequence
+              [:terminal "c"]
+              [:choice [:terminal "b"] [:terminal "b"]]]
+            [:terminal "b"]]]]]]}
+ {:seed 8
+  :probes [{:input "bcbccb" :accept true}
+           {:input "ccbccb" :accept false}
+           {:input "bcbcc" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:recursive :S
+      [:choice
+        [:terminal "c"]
+        [:sequence
+          [:choice
+            [:sequence
+              [:sequence [:terminal "b"] [:epsilon]]
+              [:sequence [:terminal "c"] [:epsilon]]]
+            [:terminal "a"]]
+          [:reference :S]]]]
+    [:terminal "b"]]}
+ {:seed 9
+  :probes [{:input "babaa" :accept true}
+           {:input "cabaa" :accept false}
+           {:input "baba" :accept false}
+           {:input "" :accept false}]
+  :grammar [:choice
+    [:terminal "b"]
+    [:recursive :S
+      [:choice
+        [:terminal "a"]
+        [:sequence
+          [:sequence [:terminal "b"] [:terminal "a"]]
+          [:reference :S]]]]]}
+ {:seed 10
+  :probes [{:input "bbbbacbccc" :accept true}
+           {:input "cbbbacbccc" :accept false}
+           {:input "bbbbacbcc" :accept false}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:choice
+        [:choice [:terminal "b"] [:terminal "a"]]
+        [:sequence
+          [:terminal "a"]
+          [:sequence
+            [:choice
+              [:sequence [:epsilon] [:terminal "a"]]
+              [:sequence [:terminal "c"] [:terminal "b"]]]
+            [:terminal "c"]]]]
+      [:sequence
+        [:sequence [:terminal "b"] [:terminal "b"]]
+        [:sequence [:reference :S] [:terminal "c"]]]]]}
+ {:seed 11
+  :probes [{:input "bbbbaccccbacbac" :accept true}
+           {:input "cbbbaccccbacbac" :accept false}
+           {:input "bbbbaccccbacba" :accept false}
+           {:input "" :accept true}]
+  :grammar [:zero-or-more [:choice
+    [:recursive :S
+      [:choice
+        [:terminal "a"]
+        [:sequence
+          [:terminal "b"]
+          [:sequence [:reference :S] [:terminal "c"]]]]]
+    [:sequence
+      [:sequence [:terminal "a"] [:terminal "c"]]
+      [:epsilon]]]]}
+ {:seed 12
+  :probes [{:input "bbbca" :accept true}
+           {:input "cbbca" :accept false}
+           {:input "bbbc" :accept true}
+           {:input "" :accept false}]
+  :grammar [:choice
+    [:choice
+      [:sequence
+        [:terminal "b"]
+        [:sequence
+          [:recursive :S
+            [:choice
+              [:choice [:epsilon] [:terminal "c"]]
+              [:sequence [:terminal "b"] [:reference :S]]]]
+          [:choice [:epsilon] [:terminal "a"]]]]
+      [:choice
+        [:terminal "a"]
+        [:choice
+          [:sequence [:terminal "c"] [:terminal "b"]]
+          [:terminal "c"]]]]
+    [:sequence [:terminal "b"] [:terminal "a"]]]}
+ {:seed 13
+  :probes [{:input "bbbbbb" :accept true}
+           {:input "cbbbbb" :accept false}
+           {:input "bbbbb" :accept true}
+           {:input "" :accept true}]
+  :grammar [:choice
+    [:zero-or-more [:terminal "b"]]
+    [:zero-or-more [:sequence
+      [:recursive :S
+        [:choice
+          [:terminal "a"]
+          [:zero-or-more [:sequence [:terminal "c"] [:terminal "b"]]]]]
+      [:sequence [:terminal "c"] [:terminal "c"]]]]]}
+ {:seed 14
+  :probes [{:input "acaacbbbbcbbbb" :accept true}
+           {:input "bcaacbbbbcbbbb" :accept false}
+           {:input "acaacbbbbcbbb" :accept true}
+           {:input "" :accept true}]
+  :grammar [:zero-or-more [:sequence
+    [:choice
+      [:sequence
+        [:terminal "a"]
+        [:recursive :S
+          [:choice
+            [:sequence [:terminal "a"] [:epsilon]]
+            [:choice [:terminal "c"] [:terminal "c"]]]]]
+      [:terminal "a"]]
+    [:zero-or-more [:sequence
+      [:terminal "c"]
+      [:choice
+        [:sequence
+          [:choice [:terminal "a"] [:terminal "b"]]
+          [:sequence [:epsilon] [:terminal "a"]]]
+        [:zero-or-more [:choice [:terminal "b"] [:terminal "c"]]]]]]]]}
+ {:seed 15
+  :probes [{:input "ccbcccccccccccc" :accept true}
+           {:input "acbcccccccccccc" :accept false}
+           {:input "ccbccccccccccc" :accept true}
+           {:input "" :accept true}]
+  :grammar [:choice
+    [:zero-or-more [:choice
+      [:sequence
+        [:sequence
+          [:sequence [:terminal "c"] [:terminal "c"]]
+          [:terminal "b"]]
+        [:sequence
+          [:zero-or-more [:sequence [:terminal "c"] [:epsilon]]]
+          [:choice
+            [:sequence [:terminal "c"] [:terminal "a"]]
+            [:terminal "c"]]]]
+      [:sequence
+        [:choice
+          [:sequence [:terminal "b"] [:terminal "a"]]
+          [:terminal "a"]]
+        [:terminal "c"]]]]
+    [:terminal "a"]]}
+ {:seed 16
+  :probes [{:input "cbbbbbbbbbbbba" :accept true}
+           {:input "abbbbbbbbbbbba" :accept false}
+           {:input "cbbbbbbbbbbbb" :accept true}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:choice
+      [:recursive :S
+        [:choice
+          [:sequence
+            [:sequence [:terminal "c"] [:zero-or-more [:terminal "b"]]]
+            [:zero-or-more [:choice [:terminal "a"] [:terminal "a"]]]]
+          [:sequence
+            [:sequence [:terminal "a"] [:terminal "c"]]
+            [:sequence
+              [:reference :S]
+              [:choice [:terminal "a"] [:terminal "b"]]]]]]
+      [:sequence [:terminal "b"] [:terminal "b"]]]
+    [:epsilon]]}
+ {:seed 17
+  :probes [{:input "ababbbbbbbabbb" :accept true}
+           {:input "bbabbbbbbbabbb" :accept false}
+           {:input "ababbbbbbbabb" :accept true}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:sequence
+        [:sequence
+          [:choice
+            [:sequence [:terminal "a"] [:terminal "b"]]
+            [:epsilon]]
+          [:terminal "a"]]
+        [:sequence
+          [:choice
+            [:sequence
+              [:zero-or-more [:terminal "b"]]
+              [:choice [:terminal "b"] [:terminal "a"]]]
+            [:sequence
+              [:sequence [:epsilon] [:terminal "a"]]
+              [:choice [:terminal "c"] [:terminal "a"]]]]
+          [:choice
+            [:sequence
+              [:terminal "a"]
+              [:choice [:epsilon] [:terminal "b"]]]
+            [:choice
+              [:choice [:terminal "b"] [:terminal "b"]]
+              [:zero-or-more [:terminal "b"]]]]]]
+      [:sequence [:zero-or-more [:terminal "a"]] [:reference :S]]]]}
+ {:seed 18
+  :probes [{:input "cbcacbcacbcacccaccacca" :accept true}
+           {:input "abcacbcacbcacccaccacca" :accept false}
+           {:input "cbcacbcacbcacccaccacc" :accept false}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:terminal "c"]
+      [:sequence
+        [:sequence
+          [:sequence
+            [:sequence [:terminal "c"] [:terminal "b"]]
+            [:choice [:epsilon] [:terminal "c"]]]
+          [:choice
+            [:terminal "a"]
+            [:sequence [:epsilon] [:terminal "c"]]]]
+        [:sequence
+          [:reference :S]
+          [:sequence
+            [:sequence
+              [:choice [:terminal "c"] [:terminal "a"]]
+              [:sequence [:epsilon] [:terminal "c"]]]
+            [:choice
+              [:terminal "a"]
+              [:choice [:terminal "b"] [:terminal "c"]]]]]]]]}
+ {:seed 19
+  :probes [{:input "ccccaac" :accept true}
+           {:input "acccaac" :accept false}
+           {:input "ccccaa" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:sequence
+      [:terminal "c"]
+      [:recursive :S
+        [:choice
+          [:terminal "c"]
+          [:sequence
+            [:terminal "c"]
+            [:sequence [:reference :S] [:terminal "a"]]]]]]
+    [:terminal "c"]]}
+ {:seed 20
+  :probes [{:input "bbbbbbcbcbbbbb" :accept true}
+           {:input "cbbbbbcbcbbbbb" :accept false}
+           {:input "bbbbbbcbcbbbb" :accept true}
+           {:input "" :accept true}]
+  :grammar [:choice
+    [:terminal "c"]
+    [:zero-or-more [:choice
+      [:sequence
+        [:terminal "b"]
+        [:recursive :S
+          [:choice
+            [:epsilon]
+            [:sequence [:terminal "b"] [:reference :S]]]]]
+      [:sequence
+        [:zero-or-more [:terminal "b"]]
+        [:sequence
+          [:terminal "c"]
+          [:sequence
+            [:zero-or-more [:terminal "b"]]
+            [:sequence [:epsilon] [:terminal "c"]]]]]]]]}
+ {:seed 21
+  :probes [{:input "aaaaaaaaaaaaaaca" :accept true}
+           {:input "baaaaaaaaaaaaaca" :accept false}
+           {:input "aaaaaaaaaaaaaac" :accept false}
+           {:input "" :accept true}]
+  :grammar [:sequence
+    [:zero-or-more [:recursive :S
+      [:choice
+        [:terminal "c"]
+        [:sequence
+          [:zero-or-more [:terminal "a"]]
+          [:sequence
+            [:reference :S]
+            [:choice [:terminal "a"] [:terminal "c"]]]]]]]
+    [:zero-or-more [:terminal "a"]]]}
+ {:seed 22
+  :probes [{:input "cccccccacc" :accept true}
+           {:input "accccccacc" :accept false}
+           {:input "cccccccac" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:recursive :S
+      [:choice
+        [:choice
+          [:choice
+            [:terminal "a"]
+            [:choice [:terminal "a"] [:zero-or-more [:terminal "c"]]]]
+          [:epsilon]]
+        [:sequence
+          [:terminal "c"]
+          [:sequence
+            [:reference :S]
+            [:choice
+              [:terminal "b"]
+              [:sequence [:terminal "a"] [:terminal "c"]]]]]]]
+    [:terminal "c"]]}
+ {:seed 23
+  :probes [{:input "aaaaaaaaaaaaaaaabab" :accept true}
+           {:input "baaaaaaaaaaaaaaabab" :accept false}
+           {:input "aaaaaaaaaaaaaaaaba" :accept true}
+           {:input "" :accept true}]
+  :grammar [:choice
+    [:zero-or-more [:recursive :S
+      [:choice
+        [:terminal "a"]
+        [:sequence
+          [:zero-or-more [:terminal "a"]]
+          [:sequence
+            [:reference :S]
+            [:sequence [:terminal "a"] [:terminal "b"]]]]]]]
+    [:terminal "c"]]}
+ {:seed 24
+  :probes [{:input "bbccccccccbcb" :accept true}
+           {:input "cbccccccccbcb" :accept false}
+           {:input "bbccccccccbc" :accept false}
+           {:input "" :accept false}]
+  :grammar [:choice
+    [:terminal "b"]
+    [:sequence
+      [:recursive :S
+        [:choice
+          [:epsilon]
+          [:sequence
+            [:reference :S]
+            [:sequence [:terminal "b"] [:zero-or-more [:terminal "a"]]]]]]
+      [:sequence
+        [:choice
+          [:choice
+            [:terminal "c"]
+            [:sequence [:terminal "c"] [:terminal "c"]]]
+          [:sequence
+            [:choice [:terminal "c"] [:zero-or-more [:terminal "c"]]]
+            [:choice
+              [:sequence [:terminal "b"] [:terminal "c"]]
+              [:epsilon]]]]
+        [:terminal "b"]]]]}
+ {:seed 25
+  :probes [{:input "aaaaabababababaac" :accept true}
+           {:input "baaaabababababaac" :accept true}
+           {:input "aaaaabababababaa" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:recursive :S
+      [:choice
+        [:sequence
+          [:sequence
+            [:choice [:terminal "b"] [:zero-or-more [:terminal "a"]]]
+            [:sequence
+              [:choice [:terminal "a"] [:terminal "a"]]
+              [:terminal "a"]]]
+          [:zero-or-more [:choice
+            [:sequence [:terminal "b"] [:terminal "a"]]
+            [:terminal "a"]]]]
+        [:sequence
+          [:choice
+            [:terminal "c"]
+            [:choice
+              [:terminal "a"]
+              [:sequence [:terminal "a"] [:terminal "a"]]]]
+          [:reference :S]]]]
+    [:sequence
+      [:sequence [:epsilon] [:terminal "a"]]
+      [:terminal "c"]]]}
+ {:seed 26
+  :probes [{:input "aaaaaaaaaaaaacaaaaaaaaaaaaa" :accept true}
+           {:input "baaaaaaaaaaaacaaaaaaaaaaaaa" :accept false}
+           {:input "aaaaaaaaaaaaacaaaaaaaaaaaa" :accept false}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:sequence [:epsilon] [:terminal "c"]]
+      [:sequence
+        [:terminal "a"]
+        [:sequence [:reference :S] [:terminal "a"]]]]]}
+ {:seed 27
+  :probes [{:input "cabbaababbbabbc" :accept true}
+           {:input "aabbaababbbabbc" :accept true}
+           {:input "cabbaababbbabb" :accept false}
+           {:input "" :accept true}]
+  :grammar [:zero-or-more [:sequence
+    [:zero-or-more [:choice
+      [:choice
+        [:choice
+          [:terminal "b"]
+          [:choice [:terminal "a"] [:terminal "b"]]]
+        [:choice
+          [:choice [:terminal "c"] [:terminal "a"]]
+          [:terminal "a"]]]
+      [:terminal "a"]]]
+    [:terminal "c"]]]}
+ {:seed 28
+  :probes [{:input "cbaacbaacbaa" :accept true}
+           {:input "abaacbaacbaa" :accept false}
+           {:input "cbaacbaacba" :accept false}
+           {:input "" :accept true}]
+  :grammar [:choice
+    [:sequence
+      [:terminal "b"]
+      [:sequence
+        [:sequence
+          [:choice
+            [:sequence [:terminal "a"] [:terminal "a"]]
+            [:terminal "b"]]
+          [:terminal "b"]]
+        [:terminal "a"]]]
+    [:choice
+      [:epsilon]
+      [:choice
+        [:terminal "b"]
+        [:zero-or-more [:sequence
+          [:sequence
+            [:sequence [:terminal "c"] [:terminal "b"]]
+            [:terminal "a"]]
+          [:terminal "a"]]]]]]}
+ {:seed 29
+  :probes [{:input "bbbbbbbbcccccc" :accept true}
+           {:input "cbbbbbbbcccccc" :accept false}
+           {:input "bbbbbbbbccccc" :accept false}
+           {:input "" :accept false}]
+  :grammar [:choice
+    [:choice
+      [:sequence
+        [:sequence [:terminal "b"] [:zero-or-more [:terminal "b"]]]
+        [:sequence
+          [:epsilon]
+          [:choice
+            [:choice
+              [:epsilon]
+              [:sequence [:terminal "c"] [:epsilon]]]
+            [:zero-or-more [:sequence [:terminal "c"] [:terminal "c"]]]]]]
+      [:choice
+        [:terminal "b"]
+        [:sequence
+          [:sequence
+            [:sequence [:terminal "c"] [:terminal "c"]]
+            [:sequence [:epsilon] [:terminal "b"]]]
+          [:terminal "a"]]]]
+    [:terminal "b"]]}
+ {:seed 30
+  :probes [{:input "aaaaaaabccbaaaaaaaa" :accept true}
+           {:input "baaaaaabccbaaaaaaaa" :accept false}
+           {:input "aaaaaaabccbaaaaaaa" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:sequence
+      [:recursive :S
+        [:choice
+          [:sequence
+            [:sequence
+              [:terminal "b"]
+              [:sequence [:terminal "c"] [:terminal "c"]]]
+            [:choice
+              [:terminal "b"]
+              [:sequence [:terminal "a"] [:epsilon]]]]
+          [:sequence
+            [:terminal "a"]
+            [:sequence [:reference :S] [:terminal "a"]]]]]
+      [:sequence [:epsilon] [:terminal "a"]]]
+    [:choice
+      [:zero-or-more [:terminal "a"]]
+      [:sequence [:terminal "b"] [:terminal "a"]]]]}
+ {:seed 31
+  :probes [{:input "ccccccccccccccba" :accept true}
+           {:input "acccccccccccccba" :accept false}
+           {:input "ccccccccccccccb" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:sequence
+      [:recursive :S
+        [:choice
+          [:epsilon]
+          [:sequence
+            [:zero-or-more [:terminal "c"]]
+            [:sequence
+              [:reference :S]
+              [:choice [:terminal "c"] [:terminal "b"]]]]]]
+      [:terminal "b"]]
+    [:terminal "a"]]}
+ {:seed 32
+  :probes [{:input "bbbbbbbaabbbbaa" :accept true}
+           {:input "cbbbbbbaabbbbaa" :accept false}
+           {:input "bbbbbbbaabbbba" :accept true}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:sequence [:terminal "a"] [:epsilon]]
+      [:sequence
+        [:sequence
+          [:terminal "b"]
+          [:choice
+            [:zero-or-more [:choice [:terminal "b"] [:terminal "a"]]]
+            [:terminal "a"]]]
+        [:reference :S]]]]}
+ {:seed 33
+  :probes [{:input "baaab" :accept true}
+           {:input "caaab" :accept false}
+           {:input "baaa" :accept true}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:terminal "b"]
+      [:sequence
+        [:reference :S]
+        [:choice [:terminal "a"] [:terminal "b"]]]]]}
+ {:seed 34
+  :probes [{:input "aaaaaaaaaacaac" :accept true}
+           {:input "baaaaaaaaacaac" :accept false}
+           {:input "aaaaaaaaaacaa" :accept false}
+           {:input "" :accept true}]
+  :grammar [:zero-or-more [:recursive :S
+    [:choice
+      [:choice
+        [:terminal "c"]
+        [:choice
+          [:sequence
+            [:sequence [:terminal "a"] [:terminal "c"]]
+            [:sequence [:terminal "a"] [:terminal "c"]]]
+          [:terminal "c"]]]
+      [:sequence [:terminal "a"] [:reference :S]]]]]}
+ {:seed 35
+  :probes [{:input "cbbbbbbbbbbbbbbcaab" :accept true}
+           {:input "abbbbbbbbbbbbbbcaab" :accept false}
+           {:input "cbbbbbbbbbbbbbbcaa" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:sequence
+      [:sequence
+        [:epsilon]
+        [:choice
+          [:sequence
+            [:terminal "b"]
+            [:sequence
+              [:sequence [:terminal "a"] [:terminal "b"]]
+              [:choice [:terminal "c"] [:terminal "c"]]]]
+          [:choice
+            [:epsilon]
+            [:sequence [:terminal "c"] [:zero-or-more [:terminal "b"]]]]]]
+      [:sequence
+        [:sequence
+          [:epsilon]
+          [:sequence
+            [:recursive :S
+              [:choice [:terminal "b"] [:reference :S]]]
+            [:terminal "c"]]]
+        [:sequence
+          [:sequence
+            [:terminal "a"]
+            [:choice [:terminal "a"] [:terminal "b"]]]
+          [:choice
+            [:sequence
+              [:sequence [:terminal "a"] [:terminal "b"]]
+              [:epsilon]]
+            [:zero-or-more [:choice [:terminal "b"] [:terminal "b"]]]]]]]
+    [:terminal "b"]]}
+ {:seed 36
+  :probes [{:input "aaaaaaaaaaaaac" :accept true}
+           {:input "baaaaaaaaaaaac" :accept false}
+           {:input "aaaaaaaaaaaaa" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:recursive :S
+      [:choice
+        [:zero-or-more [:terminal "a"]]
+        [:sequence
+          [:terminal "c"]
+          [:sequence [:reference :S] [:terminal "b"]]]]]
+    [:terminal "c"]]}
+ {:seed 37
+  :probes [{:input "bbccbaacbccc" :accept true}
+           {:input "cbccbaacbccc" :accept false}
+           {:input "bbccbaacbcc" :accept true}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:sequence
+        [:sequence [:terminal "b"] [:terminal "b"]]
+        [:sequence
+          [:sequence
+            [:sequence
+              [:sequence [:terminal "c"] [:terminal "c"]]
+              [:sequence [:terminal "b"] [:terminal "a"]]]
+            [:sequence
+              [:sequence [:terminal "a"] [:terminal "c"]]
+              [:choice [:epsilon] [:terminal "b"]]]]
+          [:choice
+            [:zero-or-more [:choice [:terminal "c"] [:terminal "b"]]]
+            [:sequence
+              [:choice [:terminal "a"] [:terminal "a"]]
+              [:sequence [:terminal "b"] [:terminal "c"]]]]]]
+      [:sequence
+        [:terminal "c"]
+        [:sequence
+          [:reference :S]
+          [:zero-or-more [:choice
+            [:choice [:terminal "a"] [:terminal "c"]]
+            [:terminal "b"]]]]]]]}
+ {:seed 38
+  :probes [{:input "bbbbbbbbcbbbbbbbb" :accept true}
+           {:input "cbbbbbbbcbbbbbbbb" :accept false}
+           {:input "bbbbbbbbcbbbbbbb" :accept false}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:choice [:terminal "c"] [:terminal "a"]]
+      [:sequence
+        [:terminal "b"]
+        [:sequence [:reference :S] [:terminal "b"]]]]]}
+ {:seed 39
+  :probes [{:input "bbbbbbbbbacbacc" :accept true}
+           {:input "cbbbbbbbbacbacc" :accept false}
+           {:input "bbbbbbbbbacbac" :accept false}
+           {:input "" :accept false}]
+  :grammar [:choice
+    [:sequence
+      [:choice
+        [:recursive :S
+          [:choice
+            [:zero-or-more [:choice [:terminal "b"] [:terminal "b"]]]
+            [:sequence
+              [:terminal "c"]
+              [:sequence [:reference :S] [:terminal "c"]]]]]
+        [:terminal "a"]]
+      [:choice
+        [:sequence
+          [:zero-or-more [:sequence
+            [:terminal "b"]
+            [:sequence [:terminal "a"] [:terminal "c"]]]]
+          [:terminal "c"]]
+        [:sequence [:terminal "b"] [:terminal "a"]]]]
+    [:choice
+      [:sequence
+        [:sequence
+          [:sequence
+            [:choice
+              [:sequence [:terminal "b"] [:epsilon]]
+              [:choice [:epsilon] [:terminal "a"]]]
+            [:sequence
+              [:zero-or-more [:terminal "b"]]
+              [:sequence [:terminal "b"] [:epsilon]]]]
+          [:choice
+            [:terminal "c"]
+            [:sequence
+              [:terminal "c"]
+              [:choice [:terminal "c"] [:terminal "a"]]]]]
+        [:zero-or-more [:sequence
+          [:sequence
+            [:choice [:terminal "b"] [:terminal "b"]]
+            [:zero-or-more [:terminal "c"]]]
+          [:sequence [:zero-or-more [:terminal "c"]] [:terminal "b"]]]]]
+      [:terminal "c"]]]}
+ {:seed 40
+  :probes [{:input "cbccbbbbbbbabc" :accept true}
+           {:input "abccbbbbbbbabc" :accept false}
+           {:input "cbccbbbbbbbab" :accept true}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:recursive :S
+      [:choice
+        [:sequence
+          [:sequence
+            [:sequence
+              [:sequence [:terminal "c"] [:terminal "b"]]
+              [:sequence [:terminal "c"] [:terminal "c"]]]
+            [:choice
+              [:zero-or-more [:terminal "b"]]
+              [:sequence [:terminal "c"] [:terminal "b"]]]]
+          [:terminal "a"]]
+        [:terminal "a"]]]
+    [:choice
+      [:sequence
+        [:terminal "b"]
+        [:zero-or-more [:choice [:terminal "b"] [:terminal "c"]]]]
+      [:choice
+        [:sequence
+          [:terminal "b"]
+          [:choice
+            [:sequence [:epsilon] [:terminal "a"]]
+            [:sequence [:zero-or-more [:terminal "a"]] [:terminal "b"]]]]
+        [:choice
+          [:choice
+            [:terminal "c"]
+            [:sequence
+              [:zero-or-more [:terminal "c"]]
+              [:zero-or-more [:terminal "c"]]]]
+          [:sequence
+            [:sequence
+              [:sequence [:terminal "a"] [:terminal "a"]]
+              [:sequence [:terminal "a"] [:terminal "a"]]]
+            [:sequence
+              [:choice [:terminal "c"] [:terminal "c"]]
+              [:terminal "c"]]]]]]]}
+ {:seed 41
+  :probes [{:input "cccacbacbccc" :accept true}
+           {:input "accacbacbccc" :accept false}
+           {:input "cccacbacbcc" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:zero-or-more [:terminal "c"]]
+    [:sequence
+      [:choice
+        [:sequence [:terminal "a"] [:terminal "a"]]
+        [:sequence
+          [:sequence
+            [:recursive :S
+              [:choice [:terminal "a"] [:reference :S]]]
+            [:sequence
+              [:sequence [:terminal "c"] [:terminal "b"]]
+              [:terminal "a"]]]
+          [:terminal "c"]]]
+      [:sequence
+        [:sequence
+          [:sequence [:terminal "b"] [:epsilon]]
+          [:terminal "c"]]
+        [:sequence
+          [:sequence
+            [:terminal "c"]
+            [:zero-or-more [:choice [:terminal "a"] [:terminal "b"]]]]
+          [:choice
+            [:choice
+              [:choice [:terminal "b"] [:terminal "b"]]
+              [:terminal "c"]]
+            [:terminal "c"]]]]]]}
+ {:seed 42
+  :probes [{:input "ccaaaaaaabba" :accept true}
+           {:input "acaaaaaaabba" :accept true}
+           {:input "ccaaaaaaabb" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:sequence
+      [:epsilon]
+      [:choice
+        [:choice [:zero-or-more [:terminal "a"]] [:terminal "c"]]
+        [:choice
+          [:zero-or-more [:terminal "b"]]
+          [:sequence
+            [:sequence [:terminal "c"] [:zero-or-more [:terminal "c"]]]
+            [:sequence
+              [:terminal "a"]
+              [:choice [:terminal "a"] [:terminal "b"]]]]]]]
+    [:sequence
+      [:zero-or-more [:sequence
+        [:choice
+          [:sequence [:terminal "c"] [:terminal "a"]]
+          [:terminal "a"]]
+        [:zero-or-more [:recursive :S
+          [:choice [:terminal "a"] [:terminal "a"]]]]]]
+      [:choice
+        [:sequence
+          [:sequence
+            [:terminal "b"]
+            [:choice
+              [:choice [:terminal "b"] [:terminal "c"]]
+              [:choice [:terminal "a"] [:terminal "b"]]]]
+          [:terminal "a"]]
+        [:terminal "a"]]]]}
+ {:seed 43
+  :probes [{:input "abaccbbaccbbaccbb" :accept true}
+           {:input "bbaccbbaccbbaccbb" :accept false}
+           {:input "abaccbbaccbbaccb" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:terminal "a"]
+    [:recursive :S
+      [:choice
+        [:terminal "b"]
+        [:sequence
+          [:sequence
+            [:choice
+              [:terminal "b"]
+              [:sequence [:terminal "b"] [:terminal "a"]]]
+            [:sequence
+              [:sequence [:terminal "c"] [:terminal "c"]]
+              [:terminal "b"]]]
+          [:reference :S]]]]]}
+ {:seed 44
+  :probes [{:input "aaaccaaccaabcaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaacc" :accept true}
+           {:input "baaccaaccaabcaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaacc" :accept false}
+           {:input "aaaccaaccaabcaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaaccaac" :accept false}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:terminal "a"]
+      [:sequence
+        [:reference :S]
+        [:sequence
+          [:sequence
+            [:choice [:terminal "a"] [:terminal "a"]]
+            [:sequence
+              [:sequence [:terminal "a"] [:epsilon]]
+              [:choice [:terminal "c"] [:terminal "b"]]]]
+          [:terminal "c"]]]]]}
+ {:seed 45
+  :probes [{:input "cbbbbbbbbbbbbb" :accept true}
+           {:input "abbbbbbbbbbbbb" :accept false}
+           {:input "cbbbbbbbbbbbb" :accept true}
+           {:input "" :accept true}]
+  :grammar [:recursive :S
+    [:choice
+      [:epsilon]
+      [:sequence
+        [:sequence
+          [:choice
+            [:sequence
+              [:sequence [:terminal "b"] [:epsilon]]
+              [:sequence [:terminal "a"] [:terminal "b"]]]
+            [:sequence [:terminal "c"] [:terminal "b"]]]
+          [:sequence [:epsilon] [:zero-or-more [:terminal "b"]]]]
+        [:reference :S]]]]}
+ {:seed 46
+  :probes [{:input "bbbbaabbaabbaab" :accept true}
+           {:input "cbbbaabbaabbaab" :accept false}
+           {:input "bbbbaabbaabbaa" :accept true}
+           {:input "" :accept true}]
+  :grammar [:sequence
+    [:zero-or-more [:sequence
+      [:zero-or-more [:sequence
+        [:recursive :S
+          [:choice
+            [:terminal "a"]
+            [:sequence [:terminal "b"] [:reference :S]]]]
+        [:terminal "a"]]]
+      [:terminal "b"]]]
+    [:choice
+      [:choice
+        [:choice
+          [:terminal "b"]
+          [:choice [:zero-or-more [:terminal "b"]] [:terminal "b"]]]
+        [:sequence
+          [:sequence
+            [:choice
+              [:choice [:terminal "c"] [:epsilon]]
+              [:sequence [:terminal "b"] [:epsilon]]]
+            [:epsilon]]
+          [:zero-or-more [:terminal "c"]]]]
+      [:sequence
+        [:choice
+          [:terminal "c"]
+          [:sequence
+            [:choice [:terminal "c"] [:zero-or-more [:terminal "c"]]]
+            [:sequence [:zero-or-more [:terminal "b"]] [:terminal "a"]]]]
+        [:sequence [:terminal "a"] [:zero-or-more [:terminal "a"]]]]]]}
+ {:seed 47
+  :probes [{:input "aaacccccccccacaaaaaaaa" :accept true}
+           {:input "baacccccccccacaaaaaaaa" :accept false}
+           {:input "aaacccccccccacaaaaaaa" :accept false}
+           {:input "" :accept false}]
+  :grammar [:choice
+    [:choice
+      [:sequence
+        [:sequence
+          [:sequence
+            [:choice
+              [:choice [:terminal "a"] [:terminal "c"]]
+              [:epsilon]]
+            [:terminal "a"]]
+          [:choice
+            [:choice
+              [:terminal "b"]
+              [:sequence [:terminal "a"] [:terminal "c"]]]
+            [:terminal "a"]]]
+        [:recursive :S
+          [:choice
+            [:sequence
+              [:choice [:terminal "a"] [:terminal "c"]]
+              [:terminal "c"]]
+            [:sequence
+              [:terminal "c"]
+              [:sequence [:reference :S] [:terminal "a"]]]]]]
+      [:terminal "a"]]
+    [:terminal "b"]]}
+ {:seed 48
+  :probes [{:input "baaaaaaacaaaac" :accept true}
+           {:input "caaaaaaacaaaac" :accept true}
+           {:input "baaaaaaacaaaa" :accept true}
+           {:input "" :accept true}]
+  :grammar [:sequence
+    [:choice
+      [:recursive :S
+        [:choice
+          [:sequence
+            [:sequence
+              [:sequence [:epsilon] [:terminal "b"]]
+              [:choice [:epsilon] [:terminal "a"]]]
+            [:sequence [:terminal "a"] [:zero-or-more [:terminal "c"]]]]
+          [:sequence
+            [:reference :S]
+            [:choice
+              [:choice [:terminal "c"] [:terminal "b"]]
+              [:sequence [:terminal "c"] [:epsilon]]]]]]
+      [:epsilon]]
+    [:choice
+      [:zero-or-more [:choice [:terminal "a"] [:terminal "c"]]]
+      [:terminal "b"]]]}
+ {:seed 49
+  :probes [{:input "caccaccaccacaccacccacccacccac" :accept true}
+           {:input "aaccaccaccacaccacccacccacccac" :accept false}
+           {:input "caccaccaccacaccacccacccaccca" :accept false}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:terminal "a"]
+      [:sequence
+        [:sequence
+          [:terminal "c"]
+          [:choice
+            [:sequence [:terminal "a"] [:terminal "c"]]
+            [:terminal "c"]]]
+        [:sequence
+          [:reference :S]
+          [:sequence
+            [:sequence
+              [:terminal "c"]
+              [:choice [:terminal "c"] [:epsilon]]]
+            [:sequence
+              [:choice [:terminal "c"] [:terminal "b"]]
+              [:sequence [:terminal "a"] [:terminal "c"]]]]]]]]}
+ {:seed 50
+  :probes [{:input "bccccc" :accept true}
+           {:input "cccccc" :accept false}
+           {:input "bcccc" :accept true}
+           {:input "" :accept true}]
+  :grammar [:choice
+    [:sequence
+      [:terminal "b"]
+      [:choice
+        [:sequence
+          [:epsilon]
+          [:choice
+            [:terminal "a"]
+            [:sequence [:terminal "c"] [:terminal "b"]]]]
+        [:choice
+          [:recursive :S
+            [:choice
+              [:choice [:terminal "c"] [:terminal "b"]]
+              [:sequence [:terminal "c"] [:reference :S]]]]
+          [:choice
+            [:sequence [:terminal "a"] [:terminal "b"]]
+            [:zero-or-more [:terminal "c"]]]]]]
+    [:zero-or-more [:sequence
+      [:sequence
+        [:choice
+          [:terminal "b"]
+          [:sequence [:terminal "b"] [:terminal "c"]]]
+        [:terminal "c"]]
+      [:choice
+        [:sequence
+          [:terminal "b"]
+          [:sequence
+            [:terminal "b"]
+            [:sequence [:terminal "b"] [:terminal "c"]]]]
+        [:sequence
+          [:zero-or-more [:sequence [:terminal "a"] [:terminal "a"]]]
+          [:epsilon]]]]]]}
+ {:seed 51
+  :probes [{:input "abbababb" :accept true}
+           {:input "bbbababb" :accept false}
+           {:input "abbabab" :accept true}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:terminal "a"]
+    [:sequence
+      [:choice
+        [:terminal "a"]
+        [:choice
+          [:terminal "a"]
+          [:sequence
+            [:recursive :S
+              [:choice
+                [:terminal "a"]
+                [:sequence [:terminal "b"] [:reference :S]]]]
+            [:zero-or-more [:choice [:terminal "b"] [:terminal "a"]]]]]]
+      [:terminal "b"]]]}
+ {:seed 52
+  :probes [{:input "aaaaaacbbbcbbb" :accept true}
+           {:input "baaaaacbbbcbbb" :accept false}
+           {:input "aaaaaacbbbcbb" :accept true}
+           {:input "" :accept true}]
+  :grammar [:choice
+    [:epsilon]
+    [:recursive :S
+      [:choice
+        [:terminal "c"]
+        [:sequence
+          [:terminal "a"]
+          [:sequence
+            [:reference :S]
+            [:choice [:zero-or-more [:terminal "b"]] [:terminal "c"]]]]]]]}
+ {:seed 53
+  :probes [{:input "babaa" :accept true}
+           {:input "cabaa" :accept false}
+           {:input "baba" :accept true}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:epsilon]
+    [:sequence
+      [:sequence
+        [:sequence [:terminal "b"] [:terminal "a"]]
+        [:terminal "b"]]
+      [:zero-or-more [:terminal "a"]]]]}
+ {:seed 54
+  :probes [{:input "cccccccccccccb" :accept true}
+           {:input "accccccccccccb" :accept false}
+           {:input "ccccccccccccc" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:sequence
+      [:terminal "c"]
+      [:choice
+        [:terminal "c"]
+        [:recursive :S
+          [:choice
+            [:choice
+              [:sequence [:terminal "a"] [:terminal "b"]]
+              [:sequence [:terminal "b"] [:epsilon]]]
+            [:sequence [:terminal "c"] [:reference :S]]]]]]
+    [:epsilon]]}
+ {:seed 55
+  :probes [{:input "bbbbbbbbbbbbbbbbcb" :accept true}
+           {:input "cbbbbbbbbbbbbbbbcb" :accept false}
+           {:input "bbbbbbbbbbbbbbbbc" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:sequence
+      [:choice
+        [:choice
+          [:recursive :S
+            [:choice
+              [:epsilon]
+              [:sequence [:terminal "a"] [:reference :S]]]]
+          [:sequence
+            [:sequence
+              [:zero-or-more [:terminal "b"]]
+              [:zero-or-more [:terminal "a"]]]
+            [:sequence [:terminal "a"] [:zero-or-more [:terminal "a"]]]]]
+        [:zero-or-more [:choice
+          [:sequence
+            [:zero-or-more [:terminal "b"]]
+            [:sequence [:terminal "b"] [:terminal "b"]]]
+          [:sequence
+            [:sequence [:terminal "c"] [:terminal "a"]]
+            [:zero-or-more [:terminal "b"]]]]]]
+      [:sequence
+        [:choice
+          [:terminal "c"]
+          [:sequence
+            [:choice [:terminal "b"] [:terminal "b"]]
+            [:terminal "a"]]]
+        [:choice
+          [:choice
+            [:choice
+              [:choice [:terminal "a"] [:terminal "b"]]
+              [:sequence [:epsilon] [:terminal "a"]]]
+            [:choice
+              [:sequence [:terminal "a"] [:terminal "b"]]
+              [:sequence [:terminal "c"] [:terminal "c"]]]]
+          [:zero-or-more [:terminal "c"]]]]]
+    [:terminal "b"]]}
+ {:seed 56
+  :probes [{:input "cabababababab" :accept true}
+           {:input "aabababababab" :accept true}
+           {:input "cabababababa" :accept false}
+           {:input "" :accept true}]
+  :grammar [:choice
+    [:recursive :S
+      [:choice
+        [:choice
+          [:choice
+            [:sequence
+              [:choice [:epsilon] [:terminal "b"]]
+              [:choice [:terminal "a"] [:terminal "a"]]]
+            [:terminal "c"]]
+          [:epsilon]]
+        [:sequence
+          [:reference :S]
+          [:zero-or-more [:sequence [:terminal "a"] [:terminal "b"]]]]]]
+    [:terminal "b"]]}
+ {:seed 57
+  :probes [{:input "bbbbbbbbbbbbab" :accept true}
+           {:input "cbbbbbbbbbbbab" :accept false}
+           {:input "bbbbbbbbbbbba" :accept false}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:sequence
+        [:choice
+          [:sequence
+            [:terminal "c"]
+            [:sequence
+              [:sequence [:terminal "a"] [:terminal "c"]]
+              [:terminal "c"]]]
+          [:terminal "a"]]
+        [:terminal "b"]]
+      [:sequence
+        [:choice
+          [:choice
+            [:sequence [:terminal "c"] [:terminal "c"]]
+            [:zero-or-more [:sequence [:terminal "b"] [:terminal "b"]]]]
+          [:terminal "a"]]
+        [:reference :S]]]]}
+ {:seed 58
+  :probes [{:input "cccccababccccccab" :accept true}
+           {:input "accccababccccccab" :accept false}
+           {:input "cccccababcccccca" :accept false}
+           {:input "" :accept true}]
+  :grammar [:choice
+    [:zero-or-more [:sequence
+      [:sequence
+        [:terminal "c"]
+        [:sequence
+          [:sequence [:zero-or-more [:terminal "c"]] [:terminal "c"]]
+          [:terminal "a"]]]
+      [:recursive :S
+        [:choice
+          [:terminal "b"]
+          [:sequence
+            [:sequence [:terminal "b"] [:terminal "a"]]
+            [:reference :S]]]]]]
+    [:choice [:terminal "a"] [:epsilon]]]}
+ {:seed 59
+  :probes [{:input "aaaacacacacaca" :accept true}
+           {:input "baaacacacacaca" :accept true}
+           {:input "aaaacacacacac" :accept false}
+           {:input "" :accept true}]
+  :grammar [:sequence
+    [:choice [:zero-or-more [:terminal "a"]] [:epsilon]]
+    [:zero-or-more [:sequence
+      [:choice
+        [:choice
+          [:sequence
+            [:choice [:terminal "c"] [:terminal "b"]]
+            [:choice [:terminal "c"] [:terminal "c"]]]
+          [:terminal "b"]]
+        [:sequence
+          [:zero-or-more [:terminal "a"]]
+          [:zero-or-more [:sequence [:terminal "a"] [:terminal "c"]]]]]
+      [:terminal "a"]]]]}
+ {:seed 60
+  :probes [{:input "bcc" :accept true}
+           {:input "ccc" :accept false}
+           {:input "bc" :accept true}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:terminal "b"]
+      [:sequence
+        [:reference :S]
+        [:choice [:terminal "c"] [:terminal "a"]]]]]}
+ {:seed 61
+  :probes [{:input "aabacccccccb" :accept true}
+           {:input "babacccccccb" :accept false}
+           {:input "aabaccccccc" :accept false}
+           {:input "" :accept false}]
+  :grammar [:choice
+    [:recursive :S
+      [:choice
+        [:sequence
+          [:sequence
+            [:sequence [:terminal "a"] [:terminal "b"]]
+            [:terminal "b"]]
+          [:terminal "b"]]
+        [:terminal "a"]]]
+    [:sequence
+      [:sequence
+        [:sequence
+          [:sequence
+            [:choice
+              [:zero-or-more [:terminal "a"]]
+              [:zero-or-more [:terminal "a"]]]
+            [:choice
+              [:sequence [:terminal "b"] [:terminal "a"]]
+              [:sequence [:terminal "a"] [:terminal "c"]]]]
+          [:zero-or-more [:terminal "c"]]]
+        [:terminal "c"]]
+      [:terminal "b"]]]}
+ {:seed 62
+  :probes [{:input "cbaabbaabbaab" :accept true}
+           {:input "abaabbaabbaab" :accept false}
+           {:input "cbaabbaabbaa" :accept false}
+           {:input "" :accept false}]
+  :grammar [:choice
+    [:recursive :S
+      [:choice
+        [:terminal "c"]
+        [:sequence
+          [:reference :S]
+          [:zero-or-more [:sequence
+            [:sequence [:terminal "b"] [:terminal "a"]]
+            [:sequence [:terminal "a"] [:terminal "b"]]]]]]]
+    [:terminal "a"]]}
+ {:seed 63
+  :probes [{:input "bbbbbbbbbbbbbb" :accept true}
+           {:input "cbbbbbbbbbbbbb" :accept true}
+           {:input "bbbbbbbbbbbbb" :accept true}
+           {:input "" :accept true}]
+  :grammar [:recursive :S
+    [:choice
+      [:choice
+        [:zero-or-more [:terminal "b"]]
+        [:zero-or-more [:terminal "a"]]]
+      [:sequence
+        [:reference :S]
+        [:sequence
+          [:choice
+            [:zero-or-more [:choice [:terminal "b"] [:terminal "a"]]]
+            [:terminal "a"]]
+          [:zero-or-more [:terminal "c"]]]]]]}
+ {:seed 64
+  :probes [{:input "bbbbbbbcacbbcb" :accept true}
+           {:input "cbbbbbbcacbbcb" :accept false}
+           {:input "bbbbbbbcacbbc" :accept true}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:sequence
+      [:zero-or-more [:sequence
+        [:recursive :S
+          [:choice
+            [:sequence [:terminal "c"] [:terminal "a"]]
+            [:sequence [:terminal "b"] [:reference :S]]]]
+        [:sequence
+          [:terminal "c"]
+          [:choice
+            [:sequence [:terminal "b"] [:terminal "b"]]
+            [:terminal "a"]]]]]
+      [:terminal "c"]]
+    [:zero-or-more [:terminal "b"]]]}
+ {:seed 65
+  :probes [{:input "bb" :accept true}
+           {:input "cb" :accept false}
+           {:input "b" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:terminal "b"]
+    [:recursive :S
+      [:choice
+        [:terminal "b"]
+        [:sequence
+          [:terminal "b"]
+          [:sequence
+            [:reference :S]
+            [:zero-or-more [:sequence [:terminal "c"] [:terminal "b"]]]]]]]]}
+ {:seed 66
+  :probes [{:input "accacacacacaca" :accept true}
+           {:input "bccacacacacaca" :accept false}
+           {:input "accacacacacac" :accept false}
+           {:input "" :accept true}]
+  :grammar [:recursive :S
+    [:choice
+      [:choice
+        [:zero-or-more [:terminal "b"]]
+        [:choice
+          [:terminal "b"]
+          [:sequence
+            [:sequence [:terminal "a"] [:terminal "c"]]
+            [:zero-or-more [:sequence [:terminal "c"] [:terminal "a"]]]]]]
+      [:sequence [:zero-or-more [:terminal "b"]] [:reference :S]]]]}
+ {:seed 67
+  :probes [{:input "ccbab" :accept true}
+           {:input "acbab" :accept false}
+           {:input "ccba" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:terminal "c"]
+    [:sequence
+      [:terminal "c"]
+      [:recursive :S
+        [:choice
+          [:choice
+            [:sequence
+              [:choice [:terminal "c"] [:terminal "a"]]
+              [:choice [:terminal "c"] [:terminal "b"]]]
+            [:sequence
+              [:sequence [:terminal "b"] [:terminal "a"]]
+              [:terminal "b"]]]
+          [:reference :S]]]]]}
+ {:seed 68
+  :probes [{:input "bbbbbbbbbbbbbba" :accept true}
+           {:input "cbbbbbbbbbbbbba" :accept false}
+           {:input "bbbbbbbbbbbbbb" :accept true}
+           {:input "" :accept true}]
+  :grammar [:recursive :S
+    [:choice
+      [:sequence
+        [:choice [:zero-or-more [:terminal "b"]] [:terminal "a"]]
+        [:epsilon]]
+      [:sequence [:reference :S] [:terminal "a"]]]]}
+ {:seed 69
+  :probes [{:input "cacbbacacbbbbb" :accept true}
+           {:input "aacbbacacbbbbb" :accept true}
+           {:input "cacbbacacbbbb" :accept true}
+           {:input "" :accept true}]
+  :grammar [:zero-or-more [:recursive :S
+    [:choice
+      [:sequence
+        [:sequence
+          [:choice
+            [:sequence [:terminal "c"] [:terminal "a"]]
+            [:terminal "a"]]
+          [:choice
+            [:choice [:terminal "c"] [:terminal "c"]]
+            [:terminal "c"]]]
+        [:sequence [:terminal "b"] [:zero-or-more [:terminal "b"]]]]
+      [:sequence
+        [:terminal "a"]
+        [:sequence
+          [:reference :S]
+          [:zero-or-more [:sequence [:terminal "b"] [:epsilon]]]]]]]]}
+ {:seed 70
+  :probes [{:input "ababababababbcbacbcb" :accept true}
+           {:input "bbabababababbcbacbcb" :accept false}
+           {:input "ababababababbcbacbc" :accept false}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:sequence
+        [:sequence
+          [:sequence [:epsilon] [:terminal "b"]]
+          [:terminal "c"]]
+        [:sequence
+          [:sequence
+            [:terminal "b"]
+            [:sequence
+              [:sequence [:terminal "a"] [:terminal "c"]]
+              [:terminal "b"]]]
+          [:terminal "c"]]]
+      [:sequence
+        [:zero-or-more [:sequence [:terminal "a"] [:terminal "b"]]]
+        [:sequence [:reference :S] [:terminal "b"]]]]]}
+ {:seed 71
+  :probes [{:input "acacacacacacaca" :accept true}
+           {:input "bcacacacacacaca" :accept false}
+           {:input "acacacacacacac" :accept true}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:recursive :S
+      [:choice
+        [:choice
+          [:terminal "b"]
+          [:zero-or-more [:choice
+            [:sequence [:terminal "a"] [:terminal "c"]]
+            [:terminal "a"]]]]
+        [:sequence
+          [:sequence
+            [:zero-or-more [:terminal "a"]]
+            [:sequence [:terminal "c"] [:terminal "c"]]]
+          [:sequence
+            [:reference :S]
+            [:sequence
+              [:sequence [:terminal "c"] [:terminal "a"]]
+              [:sequence [:terminal "c"] [:terminal "a"]]]]]]]
+    [:choice
+      [:terminal "a"]
+      [:choice
+        [:sequence [:terminal "c"] [:terminal "c"]]
+        [:terminal "c"]]]]}
+ {:seed 72
+  :probes [{:input "abcccb" :accept true}
+           {:input "bbcccb" :accept false}
+           {:input "abccc" :accept true}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:terminal "a"]
+    [:sequence
+      [:terminal "b"]
+      [:recursive :S
+        [:choice
+          [:choice
+            [:zero-or-more [:choice [:terminal "a"] [:terminal "b"]]]
+            [:zero-or-more [:choice [:terminal "c"] [:terminal "b"]]]]
+          [:sequence
+            [:sequence [:terminal "a"] [:terminal "c"]]
+            [:sequence
+              [:reference :S]
+              [:sequence [:terminal "c"] [:terminal "c"]]]]]]]]}
+ {:seed 73
+  :probes [{:input "bcbbbbbbb" :accept true}
+           {:input "ccbbbbbbb" :accept false}
+           {:input "bcbbbbbb" :accept true}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:recursive :S
+      [:choice
+        [:choice
+          [:choice
+            [:sequence
+              [:sequence [:terminal "b"] [:terminal "c"]]
+              [:zero-or-more [:terminal "b"]]]
+            [:epsilon]]
+          [:terminal "b"]]
+        [:sequence
+          [:reference :S]
+          [:zero-or-more [:choice
+            [:sequence [:terminal "b"] [:epsilon]]
+            [:terminal "b"]]]]]]
+    [:choice
+      [:terminal "b"]
+      [:choice [:terminal "b"] [:terminal "c"]]]]}
+ {:seed 74
+  :probes [{:input "baaaaaabcbaaaa" :accept true}
+           {:input "caaaaaabcbaaaa" :accept false}
+           {:input "baaaaaabcbaaa" :accept true}
+           {:input "" :accept true}]
+  :grammar [:zero-or-more [:sequence
+    [:terminal "b"]
+    [:choice
+      [:sequence
+        [:sequence [:terminal "c"] [:epsilon]]
+        [:choice
+          [:sequence
+            [:sequence [:terminal "b"] [:epsilon]]
+            [:terminal "c"]]
+          [:sequence [:terminal "b"] [:zero-or-more [:terminal "a"]]]]]
+      [:recursive :S
+        [:choice
+          [:zero-or-more [:choice [:terminal "a"] [:terminal "b"]]]
+          [:sequence [:terminal "b"] [:reference :S]]]]]]]}
+ {:seed 75
+  :probes [{:input "cccccccccccccca" :accept true}
+           {:input "accccccccccccca" :accept false}
+           {:input "cccccccccccccc" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:zero-or-more [:terminal "c"]]
+    [:recursive :S
+      [:choice
+        [:terminal "a"]
+        [:sequence
+          [:sequence [:terminal "c"] [:terminal "b"]]
+          [:reference :S]]]]]}
+ {:seed 76
+  :probes [{:input "ba" :accept true}
+           {:input "ca" :accept false}
+           {:input "b" :accept true}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:sequence
+        [:terminal "b"]
+        [:choice
+          [:zero-or-more [:terminal "b"]]
+          [:sequence
+            [:terminal "a"]
+            [:choice
+              [:sequence [:terminal "b"] [:terminal "c"]]
+              [:zero-or-more [:terminal "b"]]]]]]
+      [:sequence
+        [:terminal "c"]
+        [:sequence
+          [:reference :S]
+          [:choice
+            [:sequence
+              [:sequence [:terminal "b"] [:terminal "b"]]
+              [:sequence [:terminal "c"] [:terminal "b"]]]
+            [:sequence
+              [:sequence [:terminal "b"] [:epsilon]]
+              [:terminal "a"]]]]]]]}
+ {:seed 77
+  :probes [{:input "cca" :accept true}
+           {:input "aca" :accept false}
+           {:input "cc" :accept true}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:terminal "c"]
+      [:sequence
+        [:reference :S]
+        [:choice [:terminal "c"] [:terminal "a"]]]]]}
+ {:seed 78
+  :probes [{:input "aaaaaaaaaaaaaaaaaaaa" :accept true}
+           {:input "baaaaaaaaaaaaaaaaaaa" :accept false}
+           {:input "aaaaaaaaaaaaaaaaaaa" :accept false}
+           {:input "" :accept true}]
+  :grammar [:zero-or-more [:sequence
+    [:recursive :S
+      [:choice
+        [:terminal "a"]
+        [:sequence
+          [:sequence [:terminal "a"] [:epsilon]]
+          [:sequence [:reference :S] [:terminal "a"]]]]]
+    [:terminal "a"]]]}
+ {:seed 79
+  :probes [{:input "bcccccccccccccbbbbbb" :accept true}
+           {:input "ccccccccccccccbbbbbb" :accept true}
+           {:input "bcccccccccccccbbbbb" :accept true}
+           {:input "" :accept true}]
+  :grammar [:recursive :S
+    [:choice
+      [:epsilon]
+      [:sequence
+        [:reference :S]
+        [:sequence
+          [:choice
+            [:zero-or-more [:terminal "c"]]
+            [:sequence
+              [:sequence [:terminal "a"] [:terminal "c"]]
+              [:choice [:terminal "a"] [:terminal "b"]]]]
+          [:terminal "b"]]]]]}
+ {:seed 80
+  :probes [{:input "aaaaaaaaaaaaabcccccccccccccccccccccccccc" :accept true}
+           {:input "baaaaaaaaaaaabcccccccccccccccccccccccccc" :accept false}
+           {:input "aaaaaaaaaaaaabccccccccccccccccccccccccc" :accept false}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:terminal "b"]
+      [:sequence
+        [:terminal "a"]
+        [:sequence
+          [:reference :S]
+          [:sequence
+            [:choice
+              [:terminal "c"]
+              [:sequence [:terminal "a"] [:terminal "c"]]]
+            [:sequence
+              [:terminal "c"]
+              [:choice [:terminal "a"] [:epsilon]]]]]]]]}
+ {:seed 81
+  :probes [{:input "bbbbbbbbbbabbab" :accept true}
+           {:input "cbbbbbbbbbabbab" :accept false}
+           {:input "bbbbbbbbbbabba" :accept false}
+           {:input "" :accept true}]
+  :grammar [:zero-or-more [:sequence
+    [:recursive :S
+      [:choice
+        [:terminal "a"]
+        [:sequence [:terminal "b"] [:reference :S]]]]
+    [:terminal "b"]]]}
+ {:seed 82
+  :probes [{:input "bbaaaabaaaaaab" :accept true}
+           {:input "cbaaaabaaaaaab" :accept false}
+           {:input "bbaaaabaaaaaa" :accept true}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:zero-or-more [:terminal "b"]]
+    [:sequence
+      [:recursive :S
+        [:choice
+          [:sequence
+            [:sequence [:epsilon] [:zero-or-more [:terminal "a"]]]
+            [:terminal "a"]]
+          [:choice [:terminal "b"] [:terminal "a"]]]]
+      [:sequence
+        [:terminal "a"]
+        [:zero-or-more [:sequence
+          [:terminal "a"]
+          [:zero-or-more [:choice [:terminal "a"] [:terminal "b"]]]]]]]]}
+ {:seed 83
+  :probes [{:input "cccbbbbbac" :accept true}
+           {:input "accbbbbbac" :accept false}
+           {:input "cccbbbbba" :accept false}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:sequence
+        [:choice
+          [:choice
+            [:sequence
+              [:choice [:terminal "b"] [:terminal "a"]]
+              [:sequence [:terminal "a"] [:terminal "c"]]]
+            [:sequence
+              [:sequence [:terminal "c"] [:epsilon]]
+              [:sequence [:terminal "c"] [:terminal "c"]]]]
+          [:sequence
+            [:sequence
+              [:terminal "b"]
+              [:sequence [:epsilon] [:epsilon]]]
+            [:terminal "b"]]]
+        [:sequence
+          [:sequence
+            [:zero-or-more [:sequence [:terminal "b"] [:epsilon]]]
+            [:terminal "a"]]
+          [:terminal "c"]]]
+      [:sequence
+        [:terminal "a"]
+        [:sequence [:reference :S] [:terminal "b"]]]]]}
+ {:seed 84
+  :probes [{:input "abaaaaaaaaaaaa" :accept true}
+           {:input "bbaaaaaaaaaaaa" :accept false}
+           {:input "abaaaaaaaaaaa" :accept true}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:sequence
+        [:sequence [:terminal "a"] [:terminal "b"]]
+        [:choice
+          [:zero-or-more [:choice
+            [:choice [:terminal "b"] [:terminal "c"]]
+            [:choice [:terminal "b"] [:terminal "c"]]]]
+          [:choice
+            [:sequence
+              [:sequence [:terminal "b"] [:terminal "a"]]
+              [:terminal "c"]]
+            [:choice
+              [:zero-or-more [:terminal "a"]]
+              [:sequence [:terminal "b"] [:terminal "a"]]]]]]
+      [:sequence [:terminal "a"] [:reference :S]]]]}
+ {:seed 85
+  :probes [{:input "aaaaaaaaaaaaacca" :accept true}
+           {:input "baaaaaaaaaaaacca" :accept false}
+           {:input "aaaaaaaaaaaaacc" :accept false}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:terminal "c"]
+      [:sequence
+        [:sequence
+          [:choice
+            [:zero-or-more [:terminal "a"]]
+            [:sequence
+              [:sequence [:reference :S] [:terminal "a"]]
+              [:sequence [:epsilon] [:reference :S]]]]
+          [:sequence [:reference :S] [:terminal "c"]]]
+        [:terminal "a"]]]]}
+ {:seed 86
+  :probes [{:input "aaaaaaaaaaaaa" :accept true}
+           {:input "baaaaaaaaaaaa" :accept true}
+           {:input "aaaaaaaaaaaa" :accept true}
+           {:input "" :accept true}]
+  :grammar [:sequence
+    [:choice
+      [:recursive :S
+        [:choice
+          [:choice
+            [:terminal "a"]
+            [:zero-or-more [:sequence [:terminal "a"] [:terminal "a"]]]]
+          [:sequence [:terminal "b"] [:reference :S]]]]
+      [:choice
+        [:sequence
+          [:sequence [:terminal "c"] [:terminal "a"]]
+          [:sequence
+            [:zero-or-more [:terminal "b"]]
+            [:sequence [:terminal "c"] [:terminal "a"]]]]
+        [:choice
+          [:choice
+            [:sequence
+              [:epsilon]
+              [:choice [:terminal "c"] [:terminal "c"]]]
+            [:terminal "a"]]
+          [:terminal "a"]]]]
+    [:zero-or-more [:terminal "a"]]]}
+ {:seed 87
+  :probes [{:input "aabaabaabbcbcacb" :accept true}
+           {:input "babaabaabbcbcacb" :accept false}
+           {:input "aabaabaabbcbcac" :accept false}
+           {:input "" :accept true}]
+  :grammar [:zero-or-more [:recursive :S
+    [:choice
+      [:sequence
+        [:sequence
+          [:choice
+            [:sequence [:terminal "b"] [:terminal "b"]]
+            [:terminal "b"]]
+          [:sequence
+            [:sequence [:terminal "c"] [:terminal "b"]]
+            [:sequence [:terminal "c"] [:terminal "a"]]]]
+        [:choice
+          [:sequence
+            [:terminal "c"]
+            [:sequence [:epsilon] [:terminal "b"]]]
+          [:sequence
+            [:choice [:terminal "c"] [:terminal "c"]]
+            [:terminal "c"]]]]
+      [:sequence
+        [:sequence
+          [:sequence [:terminal "a"] [:terminal "a"]]
+          [:terminal "b"]]
+        [:sequence [:reference :S] [:zero-or-more [:terminal "c"]]]]]]]}
+ {:seed 88
+  :probes [{:input "bbbbbbbbbbbbbbbbbbbbbba" :accept true}
+           {:input "cbbbbbbbbbbbbbbbbbbbbba" :accept false}
+           {:input "bbbbbbbbbbbbbbbbbbbbbb" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:terminal "b"]
+    [:sequence
+      [:sequence
+        [:recursive :S
+          [:choice
+            [:terminal "b"]
+            [:sequence
+              [:terminal "b"]
+              [:sequence [:reference :S] [:terminal "b"]]]]]
+        [:choice
+          [:choice
+            [:choice [:choice [:terminal "a"] [:epsilon]] [:epsilon]]
+            [:choice
+              [:choice [:terminal "a"] [:terminal "c"]]
+              [:choice [:terminal "a"] [:terminal "b"]]]]
+          [:sequence
+            [:choice
+              [:terminal "a"]
+              [:sequence [:terminal "c"] [:terminal "c"]]]
+            [:choice
+              [:sequence [:terminal "a"] [:terminal "a"]]
+              [:sequence [:epsilon] [:terminal "c"]]]]]]
+      [:terminal "a"]]]}
+ {:seed 89
+  :probes [{:input "aaccccacc" :accept true}
+           {:input "baccccacc" :accept false}
+           {:input "aaccccac" :accept true}
+           {:input "" :accept false}]
+  :grammar [:choice
+    [:sequence
+      [:sequence [:epsilon] [:terminal "b"]]
+      [:epsilon]]
+    [:recursive :S
+      [:choice
+        [:choice
+          [:sequence
+            [:terminal "a"]
+            [:zero-or-more [:choice [:terminal "c"] [:terminal "a"]]]]
+          [:sequence
+            [:sequence
+              [:terminal "c"]
+              [:sequence [:epsilon] [:terminal "a"]]]
+            [:epsilon]]]
+        [:sequence
+          [:choice
+            [:sequence [:terminal "c"] [:terminal "b"]]
+            [:zero-or-more [:terminal "c"]]]
+          [:sequence [:reference :S] [:terminal "c"]]]]]]}
+ {:seed 90
+  :probes [{:input "abbbaabbbbbaabbb" :accept true}
+           {:input "bbbbaabbbbbaabbb" :accept false}
+           {:input "abbbaabbbbbaabb" :accept true}
+           {:input "" :accept false}]
+  :grammar [:choice
+    [:recursive :S
+      [:choice
+        [:terminal "a"]
+        [:sequence
+          [:reference :S]
+          [:choice [:terminal "b"] [:terminal "a"]]]]]
+    [:sequence
+      [:sequence
+        [:sequence
+          [:sequence
+            [:sequence [:zero-or-more [:terminal "a"]] [:terminal "c"]]
+            [:terminal "c"]]
+          [:zero-or-more [:terminal "b"]]]
+        [:sequence
+          [:sequence
+            [:terminal "b"]
+            [:sequence
+              [:zero-or-more [:terminal "b"]]
+              [:choice [:terminal "c"] [:terminal "c"]]]]
+          [:terminal "c"]]]
+      [:sequence
+        [:terminal "c"]
+        [:sequence
+          [:zero-or-more [:terminal "b"]]
+          [:zero-or-more [:terminal "b"]]]]]]}
+ {:seed 91
+  :probes [{:input "baaaabac" :accept true}
+           {:input "caaaabac" :accept false}
+           {:input "baaaaba" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:choice
+      [:recursive :S
+        [:choice
+          [:sequence
+            [:sequence [:terminal "b"] [:zero-or-more [:terminal "a"]]]
+            [:sequence
+              [:sequence [:terminal "a"] [:epsilon]]
+              [:terminal "a"]]]
+          [:sequence
+            [:reference :S]
+            [:choice
+              [:choice [:terminal "c"] [:terminal "c"]]
+              [:sequence [:terminal "b"] [:terminal "a"]]]]]]
+      [:sequence
+        [:choice
+          [:sequence
+            [:zero-or-more [:terminal "c"]]
+            [:sequence
+              [:sequence [:terminal "c"] [:terminal "a"]]
+              [:terminal "b"]]]
+          [:terminal "b"]]
+        [:sequence
+          [:terminal "c"]
+          [:sequence
+            [:terminal "a"]
+            [:choice
+              [:choice [:terminal "a"] [:epsilon]]
+              [:sequence [:terminal "c"] [:epsilon]]]]]]]
+    [:terminal "c"]]}
+ {:seed 92
+  :probes [{:input "cacbcccabbcabb" :accept true}
+           {:input "aacbcccabbcabb" :accept false}
+           {:input "cacbcccabbcab" :accept true}
+           {:input "" :accept true}]
+  :grammar [:zero-or-more [:choice
+    [:sequence
+      [:choice
+        [:terminal "c"]
+        [:sequence
+          [:sequence
+            [:terminal "c"]
+            [:choice [:terminal "a"] [:epsilon]]]
+          [:choice
+            [:choice [:terminal "c"] [:terminal "a"]]
+            [:choice [:terminal "b"] [:terminal "b"]]]]]
+      [:terminal "b"]]
+    [:terminal "c"]]]}
+ {:seed 93
+  :probes [{:input "cab" :accept true}
+           {:input "aab" :accept true}
+           {:input "ca" :accept false}
+           {:input "" :accept true}]
+  :grammar [:choice
+    [:terminal "b"]
+    [:choice
+      [:recursive :S
+        [:choice
+          [:choice
+            [:sequence
+              [:sequence [:terminal "c"] [:terminal "a"]]
+              [:terminal "b"]]
+            [:sequence [:zero-or-more [:terminal "b"]] [:terminal "c"]]]
+          [:sequence [:terminal "a"] [:reference :S]]]]
+      [:choice
+        [:zero-or-more [:sequence
+          [:choice
+            [:sequence [:terminal "b"] [:epsilon]]
+            [:zero-or-more [:terminal "a"]]]
+          [:choice
+            [:terminal "b"]
+            [:sequence [:epsilon] [:terminal "c"]]]]]
+        [:terminal "a"]]]]}
+ {:seed 94
+  :probes [{:input "aaaaaaaaaaaaabba" :accept true}
+           {:input "baaaaaaaaaaaabba" :accept false}
+           {:input "aaaaaaaaaaaaabb" :accept false}
+           {:input "" :accept false}]
+  :grammar [:choice
+    [:sequence
+      [:recursive :S
+        [:choice
+          [:terminal "b"]
+          [:sequence [:zero-or-more [:terminal "a"]] [:reference :S]]]]
+      [:sequence
+        [:sequence
+          [:choice
+            [:sequence [:terminal "c"] [:terminal "a"]]
+            [:choice
+              [:terminal "b"]
+              [:sequence [:terminal "c"] [:terminal "a"]]]]
+          [:sequence
+            [:sequence [:epsilon] [:choice [:terminal "b"] [:epsilon]]]
+            [:epsilon]]]
+        [:terminal "a"]]]
+    [:terminal "c"]]}
+ {:seed 95
+  :probes [{:input "cbacbcbcbcbcbcbacbb" :accept true}
+           {:input "abacbcbcbcbcbcbacbb" :accept false}
+           {:input "cbacbcbcbcbcbcbacb" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:sequence
+      [:sequence
+        [:epsilon]
+        [:sequence
+          [:sequence
+            [:sequence
+              [:sequence [:epsilon] [:terminal "c"]]
+              [:sequence [:terminal "b"] [:epsilon]]]
+            [:recursive :S
+              [:choice [:epsilon] [:terminal "b"]]]]
+          [:sequence [:terminal "a"] [:terminal "c"]]]]
+      [:sequence
+        [:zero-or-more [:sequence
+          [:choice
+            [:terminal "b"]
+            [:choice [:terminal "c"] [:terminal "a"]]]
+          [:choice
+            [:terminal "c"]
+            [:choice [:terminal "c"] [:terminal "c"]]]]]
+        [:sequence
+          [:terminal "b"]
+          [:sequence
+            [:sequence
+              [:terminal "a"]
+              [:sequence [:epsilon] [:terminal "c"]]]
+            [:sequence [:terminal "b"] [:zero-or-more [:terminal "c"]]]]]]]
+    [:terminal "b"]]}
+ {:seed 96
+  :probes [{:input "ccccacbcbcbcbbb" :accept true}
+           {:input "acccacbcbcbcbbb" :accept false}
+           {:input "ccccacbcbcbcbb" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:sequence
+      [:recursive :S
+        [:choice
+          [:terminal "a"]
+          [:sequence
+            [:terminal "c"]
+            [:sequence
+              [:reference :S]
+              [:sequence [:terminal "c"] [:terminal "b"]]]]]]
+      [:terminal "b"]]
+    [:terminal "b"]]}
+ {:seed 97
+  :probes [{:input "ccaac" :accept true}
+           {:input "acaac" :accept false}
+           {:input "ccaa" :accept false}
+           {:input "" :accept false}]
+  :grammar [:choice
+    [:recursive :S
+      [:choice
+        [:sequence [:terminal "a"] [:epsilon]]
+        [:sequence
+          [:choice
+            [:sequence [:terminal "c"] [:terminal "c"]]
+            [:sequence [:terminal "b"] [:epsilon]]]
+          [:sequence
+            [:reference :S]
+            [:sequence [:terminal "a"] [:terminal "c"]]]]]]
+    [:terminal "a"]]}
+ {:seed 98
+  :probes [{:input "bbbbbbbbbb" :accept true}
+           {:input "cbbbbbbbbb" :accept false}
+           {:input "bbbbbbbbb" :accept false}
+           {:input "" :accept true}]
+  :grammar [:sequence
+    [:recursive :S
+      [:choice
+        [:epsilon]
+        [:sequence
+          [:terminal "b"]
+          [:sequence [:reference :S] [:terminal "b"]]]]]
+    [:epsilon]]}
+ {:seed 99
+  :probes [{:input "bccccccbccccccb" :accept true}
+           {:input "cccccccbccccccb" :accept false}
+           {:input "bccccccbcccccc" :accept false}
+           {:input "" :accept true}]
+  :grammar [:zero-or-more [:sequence
+    [:zero-or-more [:choice
+      [:sequence
+        [:terminal "a"]
+        [:choice
+          [:terminal "b"]
+          [:choice [:terminal "c"] [:terminal "b"]]]]
+      [:sequence
+        [:terminal "b"]
+        [:sequence [:epsilon] [:zero-or-more [:terminal "c"]]]]]]
+    [:terminal "b"]]]}
+ {:seed 100
+  :probes [{:input "acb" :accept true}
+           {:input "bcb" :accept false}
+           {:input "ac" :accept true}
+           {:input "" :accept true}]
+  :grammar [:choice
+    [:choice
+      [:sequence
+        [:choice
+          [:choice
+            [:recursive :S
+              [:choice
+                [:terminal "c"]
+                [:sequence [:terminal "a"] [:reference :S]]]]
+            [:terminal "a"]]
+          [:terminal "b"]]
+        [:choice
+          [:terminal "b"]
+          [:sequence
+            [:terminal "b"]
+            [:sequence
+              [:choice [:terminal "a"] [:terminal "c"]]
+              [:sequence [:terminal "a"] [:terminal "b"]]]]]]
+      [:terminal "c"]]
+    [:zero-or-more [:sequence
+      [:terminal "a"]
+      [:sequence [:zero-or-more [:terminal "a"]] [:terminal "c"]]]]]}
+ {:seed 101
+  :probes [{:input "cbb" :accept true}
+           {:input "abb" :accept false}
+           {:input "cb" :accept true}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:terminal "c"]
+    [:recursive :S
+      [:choice
+        [:sequence
+          [:zero-or-more [:choice
+            [:sequence [:terminal "b"] [:terminal "b"]]
+            [:choice [:terminal "b"] [:terminal "b"]]]]
+          [:epsilon]]
+        [:sequence
+          [:zero-or-more [:sequence [:terminal "b"] [:terminal "b"]]]
+          [:sequence [:reference :S] [:terminal "a"]]]]]]}
+ {:seed 102
+  :probes [{:input "bccccccccccccca" :accept true}
+           {:input "cccccccccccccca" :accept false}
+           {:input "bccccccccccccc" :accept true}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:sequence
+        [:terminal "b"]
+        [:choice
+          [:terminal "c"]
+          [:sequence
+            [:sequence
+              [:choice [:epsilon] [:terminal "c"]]
+              [:zero-or-more [:terminal "c"]]]
+            [:choice
+              [:sequence [:terminal "c"] [:terminal "c"]]
+              [:choice [:terminal "a"] [:terminal "b"]]]]]]
+      [:terminal "c"]]]}
+ {:seed 103
+  :probes [{:input "aaccabbbbbbbcca" :accept true}
+           {:input "baccabbbbbbbcca" :accept true}
+           {:input "aaccabbbbbbbcc" :accept false}
+           {:input "" :accept true}]
+  :grammar [:zero-or-more [:sequence
+    [:sequence
+      [:choice
+        [:zero-or-more [:terminal "c"]]
+        [:choice
+          [:sequence
+            [:sequence [:terminal "a"] [:terminal "a"]]
+            [:epsilon]]
+          [:zero-or-more [:terminal "b"]]]]
+      [:zero-or-more [:terminal "c"]]]
+    [:terminal "a"]]]}
+ {:seed 104
+  :probes [{:input "caaccbaaccb" :accept true}
+           {:input "aaaccbaaccb" :accept false}
+           {:input "caaccbaacc" :accept false}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:terminal "c"]
+      [:sequence
+        [:reference :S]
+        [:sequence
+          [:sequence [:terminal "a"] [:terminal "a"]]
+          [:sequence
+            [:choice [:terminal "c"] [:terminal "a"]]
+            [:choice
+              [:sequence [:terminal "c"] [:terminal "b"]]
+              [:sequence [:terminal "c"] [:terminal "c"]]]]]]]]}
+ {:seed 105
+  :probes [{:input "cccccccccccccca" :accept true}
+           {:input "accccccccccccca" :accept true}
+           {:input "cccccccccccccc" :accept false}
+           {:input "" :accept true}]
+  :grammar [:zero-or-more [:recursive :S
+    [:choice
+      [:terminal "a"]
+      [:sequence [:zero-or-more [:terminal "c"]] [:reference :S]]]]]}
+ {:seed 106
+  :probes [{:input "bbcccccccccccc" :accept true}
+           {:input "cbcccccccccccc" :accept false}
+           {:input "bbccccccccccc" :accept false}
+           {:input "" :accept true}]
+  :grammar [:zero-or-more [:recursive :S
+    [:choice
+      [:sequence [:terminal "b"] [:terminal "b"]]
+      [:sequence
+        [:reference :S]
+        [:zero-or-more [:choice
+          [:sequence [:terminal "c"] [:terminal "c"]]
+          [:terminal "b"]]]]]]]}
+ {:seed 107
+  :probes [{:input "cbaaaaaaaaaaaa" :accept true}
+           {:input "abaaaaaaaaaaaa" :accept false}
+           {:input "cbaaaaaaaaaaa" :accept true}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:terminal "c"]
+    [:choice
+      [:terminal "a"]
+      [:sequence
+        [:sequence [:terminal "b"] [:epsilon]]
+        [:zero-or-more [:terminal "a"]]]]]}
+ {:seed 108
+  :probes [{:input "cabaaccccccccccab" :accept true}
+           {:input "aabaaccccccccccab" :accept false}
+           {:input "cabaacccccccccca" :accept false}
+           {:input "" :accept true}]
+  :grammar [:zero-or-more [:sequence
+    [:zero-or-more [:sequence [:terminal "a"] [:zero-or-more [:terminal "c"]]]]
+    [:recursive :S
+      [:choice
+        [:sequence
+          [:terminal "c"]
+          [:sequence
+            [:sequence [:terminal "a"] [:terminal "b"]]
+            [:epsilon]]]
+        [:sequence [:reference :S] [:terminal "a"]]]]]]}
+ {:seed 109
+  :probes [{:input "ccccccccbaccba" :accept true}
+           {:input "acccccccbaccba" :accept false}
+           {:input "ccccccccbaccb" :accept false}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:terminal "a"]
+      [:sequence
+        [:choice
+          [:sequence [:terminal "c"] [:terminal "c"]]
+          [:sequence
+            [:sequence [:terminal "b"] [:epsilon]]
+            [:choice
+              [:choice [:epsilon] [:terminal "a"]]
+              [:terminal "a"]]]]
+        [:reference :S]]]]}
+ {:seed 110
+  :probes [{:input "bacbbacbbacbcaaa" :accept true}
+           {:input "cacbbacbbacbcaaa" :accept false}
+           {:input "bacbbacbbacbcaa" :accept false}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:terminal "c"]
+      [:sequence
+        [:sequence
+          [:choice
+            [:sequence [:terminal "b"] [:terminal "a"]]
+            [:choice [:terminal "c"] [:terminal "c"]]]
+          [:sequence
+            [:sequence [:terminal "c"] [:epsilon]]
+            [:sequence [:epsilon] [:terminal "b"]]]]
+        [:sequence [:reference :S] [:terminal "a"]]]]]}
+ {:seed 111
+  :probes [{:input "" :accept true}
+           {:input "" :accept true}]
+  :grammar [:choice
+    [:zero-or-more [:recursive :S
+      [:choice
+        [:terminal "a"]
+        [:sequence
+          [:terminal "b"]
+          [:sequence [:reference :S] [:terminal "c"]]]]]]
+    [:choice [:terminal "b"] [:terminal "b"]]]}
+ {:seed 112
+  :probes [{:input "cacaacc" :accept true}
+           {:input "aacaacc" :accept false}
+           {:input "cacaac" :accept true}
+           {:input "" :accept true}]
+  :grammar [:choice
+    [:recursive :S
+      [:choice
+        [:terminal "a"]
+        [:sequence
+          [:zero-or-more [:sequence [:terminal "c"] [:terminal "a"]]]
+          [:sequence [:reference :S] [:terminal "c"]]]]]
+    [:choice [:epsilon] [:terminal "c"]]]}
+ {:seed 113
+  :probes [{:input "b" :accept true}
+           {:input "c" :accept false}
+           {:input "" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:terminal "b"]
+    [:recursive :S
+      [:choice
+        [:epsilon]
+        [:sequence
+          [:terminal "c"]
+          [:sequence
+            [:reference :S]
+            [:sequence
+              [:terminal "b"]
+              [:choice [:terminal "b"] [:terminal "c"]]]]]]]]}
+ {:seed 114
+  :probes [{:input "aaaaaaaaaaaaaa" :accept true}
+           {:input "baaaaaaaaaaaaa" :accept false}
+           {:input "aaaaaaaaaaaaa" :accept true}
+           {:input "" :accept true}]
+  :grammar [:recursive :S
+    [:choice
+      [:choice
+        [:choice [:terminal "a"] [:terminal "c"]]
+        [:epsilon]]
+      [:sequence
+        [:terminal "a"]
+        [:sequence
+          [:reference :S]
+          [:zero-or-more [:sequence [:zero-or-more [:terminal "c"]] [:terminal "c"]]]]]]]}
+ {:seed 115
+  :probes [{:input "ccccccccccccccbcabbcba" :accept true}
+           {:input "acccccccccccccbcabbcba" :accept false}
+           {:input "ccccccccccccccbcabbcb" :accept false}
+           {:input "" :accept true}]
+  :grammar [:zero-or-more [:sequence
+    [:choice
+      [:terminal "b"]
+      [:sequence
+        [:choice
+          [:zero-or-more [:terminal "c"]]
+          [:sequence
+            [:sequence [:terminal "a"] [:terminal "c"]]
+            [:zero-or-more [:terminal "a"]]]]
+        [:sequence
+          [:recursive :S
+            [:choice
+              [:terminal "b"]
+              [:sequence [:terminal "a"] [:reference :S]]]]
+          [:sequence
+            [:sequence [:epsilon] [:terminal "c"]]
+            [:sequence [:terminal "a"] [:terminal "b"]]]]]]
+    [:sequence
+      [:sequence
+        [:choice
+          [:choice
+            [:sequence [:terminal "b"] [:terminal "b"]]
+            [:sequence [:epsilon] [:terminal "b"]]]
+          [:terminal "c"]]
+        [:sequence
+          [:choice
+            [:sequence [:terminal "c"] [:epsilon]]
+            [:sequence [:terminal "a"] [:terminal "c"]]]
+          [:sequence [:terminal "b"] [:epsilon]]]]
+      [:terminal "a"]]]]}
+ {:seed 116
+  :probes [{:input "aaaaaaaaaaaaaacbc" :accept true}
+           {:input "baaaaaaaaaaaaacbc" :accept false}
+           {:input "aaaaaaaaaaaaaacb" :accept false}
+           {:input "" :accept true}]
+  :grammar [:zero-or-more [:sequence
+    [:sequence
+      [:sequence
+        [:terminal "a"]
+        [:zero-or-more [:sequence
+          [:zero-or-more [:terminal "a"]]
+          [:sequence [:terminal "c"] [:terminal "b"]]]]]
+      [:terminal "c"]]
+    [:epsilon]]]}
+ {:seed 117
+  :probes [{:input "aab" :accept true}
+           {:input "bab" :accept false}
+           {:input "aa" :accept true}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:terminal "a"]
+    [:sequence
+      [:terminal "a"]
+      [:choice
+        [:recursive :S
+          [:choice
+            [:choice [:terminal "b"] [:zero-or-more [:terminal "c"]]]
+            [:sequence
+              [:terminal "a"]
+              [:sequence [:reference :S] [:terminal "a"]]]]]
+        [:terminal "b"]]]]}
+ {:seed 118
+  :probes [{:input "ccacaccccccaac" :accept true}
+           {:input "acacaccccccaac" :accept true}
+           {:input "ccacaccccccaa" :accept true}
+           {:input "" :accept true}]
+  :grammar [:sequence
+    [:choice
+      [:sequence
+        [:sequence
+          [:choice [:terminal "c"] [:terminal "a"]]
+          [:terminal "a"]]
+        [:epsilon]]
+      [:choice
+        [:recursive :S
+          [:choice
+            [:zero-or-more [:choice [:terminal "c"] [:terminal "a"]]]
+            [:sequence [:terminal "b"] [:reference :S]]]]
+        [:terminal "b"]]]
+    [:choice
+      [:sequence
+        [:epsilon]
+        [:zero-or-more [:sequence
+          [:sequence [:zero-or-more [:terminal "b"]] [:terminal "a"]]
+          [:epsilon]]]]
+      [:choice [:terminal "a"] [:terminal "a"]]]]}
+ {:seed 119
+  :probes [{:input "bbbbbbbbabbbbbb" :accept true}
+           {:input "cbbbbbbbabbbbbb" :accept false}
+           {:input "bbbbbbbbabbbbb" :accept true}
+           {:input "" :accept false}]
+  :grammar [:recursive :S
+    [:choice
+      [:terminal "b"]
+      [:sequence
+        [:choice
+          [:choice
+            [:terminal "b"]
+            [:sequence [:terminal "c"] [:terminal "a"]]]
+          [:choice
+            [:zero-or-more [:terminal "b"]]
+            [:sequence [:terminal "a"] [:epsilon]]]]
+        [:sequence
+          [:reference :S]
+          [:sequence
+            [:sequence
+              [:zero-or-more [:terminal "b"]]
+              [:zero-or-more [:terminal "a"]]]
+            [:epsilon]]]]]]}
+ {:seed 120
+  :probes [{:input "cbcba" :accept true}
+           {:input "abcba" :accept false}
+           {:input "cbcb" :accept false}
+           {:input "" :accept false}]
+  :grammar [:sequence
+    [:recursive :S
+      [:choice
+        [:sequence
+          [:terminal "c"]
+          [:choice
+            [:sequence [:terminal "a"] [:terminal "b"]]
+            [:sequence [:terminal "a"] [:terminal "c"]]]]
+        [:choice
+          [:sequence [:terminal "a"] [:terminal "b"]]
+          [:choice
+            [:zero-or-more [:sequence [:terminal "c"] [:terminal "b"]]]
+            [:zero-or-more [:terminal "c"]]]]]]
+    [:terminal "a"]]}
+]
