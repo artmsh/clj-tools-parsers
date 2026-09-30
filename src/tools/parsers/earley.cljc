@@ -12,8 +12,15 @@
 
    A spec is `{:start :S :rules {nonterminal [production ...]}}`; a
    production is a vector of symbols — a keyword (nonterminal), a char (one
-   terminal) or a non-empty string (one terminal per Unicode scalar). `[]` is
-   an ε-production.
+   terminal), a non-empty string (one terminal per Unicode scalar) or a
+   class terminal matching one scalar:
+
+     [:range lo hi]  inclusive codepoint range; bounds are chars or integers
+                     in 0..0x10FFFF, lo <= hi
+     [:in \"...\"]     any scalar in the (non-empty) string
+     [:not-in \"...\"] any scalar NOT in the (non-empty) string
+
+   Any other vector is an invalid symbol. `[]` is an ε-production.
 
    `parse-grammar` returns one tree or `nil`. Nodes are
    `{:nt :A :children [...]}`, one child per RHS symbol; a terminal child is
@@ -44,8 +51,37 @@
    (throw (ex-info message (merge {:type invalid-grammar-type :reason reason} data)))))
 
 ;; ── Compile ───────────────────────────────────────────────────────────
-;; A production's RHS holds keywords (nonterminals) and one-scalar strings
-;; (terminals); the two never compare equal.
+;; A production's RHS holds keywords (nonterminals), one-scalar strings
+;; (literal terminals) and `{:class ...}` maps (class terminals); none of the
+;; three ever compares equal to another.
+
+(defn- bound-codepoint
+  "A `[:range]` bound as a codepoint, or nil when it is not a char or an
+   integer in 0..0x10FFFF (the native engine's rule, art/clz#456)."
+  [b]
+  (cond (char? b) (int b)
+        (and (int? b) (<= 0 b 1114111)) b))
+
+(defn- codepoint-set
+  "The codepoints of a non-empty, well-formed string, or nil."
+  [s]
+  (when (and (string? s) (pos? (count s)) (unicode/well-formed? s))
+    (set (map unicode/scalar->codepoint (unicode/decode-scalars s)))))
+
+(defn- class-terminal
+  "The compiled form of a well-formed class terminal, or nil."
+  [sym]
+  (when (vector? sym)
+    (case (count sym)
+      3 (when (= :range (nth sym 0))
+          (let [lo (bound-codepoint (nth sym 1))
+                hi (bound-codepoint (nth sym 2))]
+            (when (and lo hi (<= lo hi)) {:class :range :lo lo :hi hi})))
+      2 (let [head (nth sym 0)]
+          (when (or (= :in head) (= :not-in head))
+            (when-let [cps (codepoint-set (nth sym 1))]
+              {:class head :codepoints cps})))
+      nil)))
 
 (defn- production-symbols [prod sym]
   (cond
@@ -53,7 +89,19 @@
     (char? sym) [(str sym)]
     (and (string? sym) (pos? (count sym)) (unicode/well-formed? sym))
     (unicode/decode-scalars sym)
-    :else (invalid :bad-symbol {:production prod :symbol sym})))
+    :else (if-let [c (class-terminal sym)]
+            [c]
+            (invalid :bad-symbol {:production prod :symbol sym}))))
+
+(defn- terminal-matches?
+  "Does RHS symbol `sym` scan `scalar` (codepoint `cp`)? Never for a keyword."
+  [sym scalar cp]
+  (cond (string? sym) (= sym scalar)
+        (map? sym) (case (:class sym)
+                     :range (<= (:lo sym) cp (:hi sym))
+                     :in (contains? (:codepoints sym) cp)
+                     :not-in (not (contains? (:codepoints sym) cp)))
+        :else false))
 
 (defn- nullable-set
   "Fixpoint: a nonterminal is nullable when some production's RHS is all
@@ -189,12 +237,13 @@
 
 (defn- scan [g chart k scalar]
   (let [items (nth (:items chart) k)
-        n (count items)]
+        n (count items)
+        cp (unicode/scalar->codepoint scalar)]
     (loop [chart chart idx 0]
       (if (< idx n)
         (let [[prod dot origin] (nth items idx)
               rhs (:rhs (nth (:productions g) prod))]
-          (recur (if (and (< dot (count rhs)) (= scalar (nth rhs dot)))
+          (recur (if (and (< dot (count rhs)) (terminal-matches? (nth rhs dot) scalar cp))
                    (try-add chart (inc k) [prod (inc dot) origin [k idx] scalar])
                    chart)
                  (inc idx)))

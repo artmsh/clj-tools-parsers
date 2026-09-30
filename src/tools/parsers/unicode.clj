@@ -56,6 +56,16 @@
   [scalar]
   (if (= 1 (count scalar)) (first scalar) scalar))
 
+(defn scalar->codepoint
+  "The Unicode codepoint of `scalar`, a one-Unicode-scalar string. On JVM/bb
+   an astral scalar is a surrogate pair and is combined; an unpaired
+   surrogate (JVM/bb only) yields its own code unit."
+  [scalar]
+  (let [cp (int (first scalar))]
+    (if (= 1 (count scalar))
+      cp
+      (+ 65536 (* 1024 (- cp 55296)) (- (int (second scalar)) 56320)))))
+
 (defn well-formed?
   "True when string `s` round-trips through `decode-scalars`. Always true on
    JVM/bb (a string is its UTF-16 units); false on clz for malformed UTF-8

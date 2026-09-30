@@ -318,8 +318,9 @@ must be a string"`.
 ```
 
 - `:rules` is a **map** `nonterminal → vector of productions`; a production
-  is a vector of symbols: a keyword (nonterminal), a char (one terminal), or
-  a non-empty string (sugar: one terminal per Unicode scalar). `[]` is ε.
+  is a vector of symbols: a keyword (nonterminal), a char (one terminal), a
+  non-empty string (sugar: one terminal per Unicode scalar), or a class
+  terminal matching one scalar. `[]` is ε.
 - `compile-grammar` returns an opaque immutable value; no release.
 - Trees: `{:nt :A :children [...]}` (one child per RHS symbol), terminal
   child `{:leaf c}`, ε node `{:nt :A :children []}` — truthy, so `some?`
@@ -328,7 +329,17 @@ must be a string"`.
   per chart set — which is also what terminates left recursion). Nullable
   nonterminals use the Aycock–Horspool fix, on both the predict and the
   complete side.
-- Terminals are single scalars; no character classes.
+- Class terminals (same forms and validation as clz's native engine):
+
+  ```clojure
+  [:range \0 \9]          ; inclusive codepoint range; bounds are chars or integers
+  [:range 0 0x10FFFF]     ;   in 0..0x10FFFF, lo <= hi (integers reach astral scalars)
+  [:in "_*/!?.=<>&%$"]    ; any scalar in the (non-empty) string
+  [:not-in "\n"]          ; any scalar NOT in the string (covers non-ASCII)
+  ```
+
+  Any other vector — unknown head, wrong arity, lo > hi, empty string,
+  non-char/non-integer bound, bound > 0x10FFFF — is `:bad-symbol`.
 
 Errors are `ex-info`s of `:type :tools.parsers.earley/invalid-grammar`:
 `:missing-start`, `:start-not-keyword`, `:rules-not-map`,

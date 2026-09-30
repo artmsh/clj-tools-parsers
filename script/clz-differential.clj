@@ -6,7 +6,8 @@
 ;;   clz -L src script/clz-differential.clj [cases-per-engine] [seed]
 ;;
 ;; Generates random grammars + inputs (nullable, left/right-recursive,
-;; ambiguous, non-ASCII incl. astral, multi-scalar string sugar), invalid
+;; ambiguous, non-ASCII incl. astral, multi-scalar string sugar, class
+;; terminals [:range]/[:in]/[:not-in] incl. malformed ones), invalid
 ;; specs with exactly one violation each, and non-string parse inputs. Per
 ;; case it asserts three results `=`: the raw builtins, the portable engine
 ;; (`parse-portable`) and the public API (native dispatch through `compile`
@@ -72,6 +73,11 @@
   (swap! stats update-in [engine family (outcome native)] (fnil inc 0))
   (when (and (string? input) (some #(> (int %) 127) (seq input)))
     (swap! stats update-in [engine :non-ascii-input (outcome native)] (fnil inc 0)))
+  (when (and (map? spec) (map? (:rules spec))
+             (some (fn [prods] (and (sequential? prods)
+                                    (some (fn [p] (and (sequential? p) (some vector? p))) prods)))
+                   (vals (:rules spec))))
+    (swap! stats update-in [engine :class-terminal (outcome native)] (fnil inc 0)))
   (when-not (= native port public)
     (swap! divergences conj {:engine engine :family family :spec spec :input input
                              :native native :port port :public public})))
@@ -154,9 +160,40 @@
 
 ;; ── Earley ────────────────────────────────────────────────────────────
 
+;; Class terminals (art/clz#456). clz chars are whole scalars, so `int` of a
+;; char is its codepoint and `char` of any codepoint is a char.
+(defn cp [scalar] (int (first scalar)))
+(defn bound [scalar] (if (chance 50) (first scalar) (cp scalar)))
+(defn subset-str [alpha] (apply str (take (+ 1 (rnd-int (count alpha))) (shuffle-with alpha))))
+
+(defn class-terminal [alpha]
+  (case (rnd-int 3)
+    0 (let [[lo hi] (sort-by cp [(rnd-nth alpha) (rnd-nth alpha)])]
+        [:range (bound lo) (bound hi)])
+    1 [:in (subset-str alpha)]
+    2 [:not-in (subset-str alpha)]))
+
+(defn class-matches? [[head a b] scalar]
+  (let [c (cp scalar)
+        n (fn [x] (if (char? x) (int x) x))]
+    (case head
+      :range (<= (n a) c (n b))
+      :in (some #(= c (int %)) (seq a))
+      :not-in (not (some #(= c (int %)) (seq a))))))
+
+;; A scalar outside every generated alphabet, so `:not-in` always has a match.
+(def outsider "~")
+
+(defn class-witness
+  "A scalar the class terminal matches, drawn from `pool` (nil if none)."
+  [sym pool]
+  (let [ok (vec (filter #(class-matches? sym %) pool))]
+    (when (pos? (count ok)) (rnd-nth ok))))
+
 (defn earley-symbol [nts alpha]
   (cond
     (chance 45) (rnd-nth nts)
+    (chance 15) (class-terminal alpha)
     (chance 25) (apply str (repeatedly (+ 2 (rnd-int 2)) #(rnd-nth alpha)))
     :else (term (rnd-nth alpha))))
 
@@ -192,12 +229,19 @@
       ;; nullable nonterminal predicted twice in one set: the predict-side ε fix
       {:start :S :rules {:S [[:A :B] [:A :A :B]] :A [[] [a]] :B [[b]]}}
       {:start :S :rules {:S [[:A :C]] :C [[:A :B]] :A [[] [:A a]] :B [[b] []]}}
-      {:start :S :rules {:S [[:A :S b] [:A b]] :A [[]]}}])))
+      {:start :S :rules {:S [[:A :S b] [:A b]] :A [[]]}}
+      ;; class terminals competing with literals for the same scalar
+      {:start :S :rules {:S [[:A] [[:in (str a)]]] :A [[a]]}}
+      {:start :S :rules {:S [[[:not-in (str b)]] [a]]}}
+      {:start :S :rules {:S [[:S [:range 0 1114111]] [[:not-in "\n"]]]}}
+      {:start :Id :rules {:Id [[:L :R]] :L [[[:range \a \z]] [[:in "λж"]]]
+                          :R [[] [[:in "_"] :R] [[:range 48 57] :R] [:L :R]]}}])))
 
 (defn earley-derive
   "A random string derived from `sym` (nil past the depth cap)."
   [rules sym depth]
   (cond
+    (vector? sym) (class-witness sym (conj (into ascii non-ascii) outsider))
     (not (keyword? sym)) (str sym)
     (> depth 8) nil
     :else (let [alts (get rules sym)
@@ -212,12 +256,14 @@
                   (when s (recur (next syms) (str acc s)))))))))
 
 (defn scalars-of [spec]
-  (vec (distinct (mapcat (fn [prods]
-                           (mapcat (fn [p] (mapcat (fn [s] (when-not (keyword? s)
-                                                             (map str (seq (str s)))))
+  (vec (distinct (remove nil? (mapcat (fn [prods]
+                           (mapcat (fn [p] (mapcat (fn [s] (cond
+                                                             (keyword? s) nil
+                                                             (vector? s) [(class-witness s (conj (into ascii non-ascii) outsider))]
+                                                             :else (map str (seq (str s)))))
                                                    p))
                                    prods))
-                         (vals (:rules spec))))))
+                         (vals (:rules spec)))))))
 
 (defn earley-case! [family spec input]
   (check! :earley family spec input
@@ -231,7 +277,17 @@
    {:start :S :rules {:A [[\a]]}} {:start :S :rules {}}
    {:start :S :rules {:S (list [\a])}} {:start :S :rules {:S [(list \a)]}}
    {:start :S :rules {:S [[""]]}} {:start :S :rules {:S [[42]]}} {:start :S :rules {"S" [[\a]]}}
-   {:start :S :rules {:S [['x]]}} {:start :S :rules {:S [[nil]]}} {:start :S :rules {:S nil}}])
+   {:start :S :rules {:S [['x]]}} {:start :S :rules {:S [[nil]]}} {:start :S :rules {:S nil}}
+   ;; malformed class terminals
+   {:start :S :rules {:S [[[:range \9 \0]]]}} {:start :S :rules {:S [[[:range 5 4]]]}}
+   {:start :S :rules {:S [[[:range -1 5]]]}} {:start :S :rules {:S [[[:range 0 1114112]]]}}
+   {:start :S :rules {:S [[[:range \0]]]}} {:start :S :rules {:S [[[:range 0 1 2]]]}}
+   {:start :S :rules {:S [[[:range "a" \z]]]}} {:start :S :rules {:S [[[:range 1.0 2]]]}}
+   {:start :S :rules {:S [[[:range 1N 2]]]}} {:start :S :rules {:S [[[:in ""]]]}}
+   {:start :S :rules {:S [[[:in \a]]]}} {:start :S :rules {:S [[[:in "a" "b"]]]}}
+   {:start :S :rules {:S [[[:not-in ""]]]}} {:start :S :rules {:S [[[:foo 1]]]}}
+   {:start :S :rules {:S [[['range 1 2]]]}} {:start :S :rules {:S [[[]]]}}
+   {:start :S :rules {:S [[(list :range 0 1)]]}}])
 
 (defn mutate
   "Inject exactly one violation into a valid spec."
@@ -239,7 +295,8 @@
   (let [nts (vec (keys (:rules spec)))
         a (rnd-nth nts)
         prods (get (:rules spec) a)]
-    (case (rnd-int 4)
+    (case (rnd-int 5)
+      4 (assoc-in spec [:rules a] (conj prods [(rnd-nth [[:range \z \a] [:in ""] [:not-in 7] [:range 0 1114112] [:any "a"]])]))
       0 (assoc-in spec [:rules a] (conj prods [:Undefined]))
       1 (assoc-in spec [:rules a] (conj prods [""]))
       2 (assoc-in spec [:rules a] (conj prods [17]))
@@ -278,10 +335,10 @@
 (run-cyk!)
 (run-earley!)
 (doseq [[engine fams] (sort-by key (seq @stats))]
-  (let [total (reduce + (mapcat vals (vals (dissoc fams :non-ascii-input))))]
+  (let [total (reduce + (mapcat vals (vals (dissoc fams :non-ascii-input :class-terminal))))]
     (println (str (name engine) ": " total " cases"))
     (doseq [[fam counts] (sort-by key (seq fams))]
-      (println (str "  " (name fam) (when (= fam :non-ascii-input) " (subset of the above)")
+      (println (str "  " (name fam) (when (#{:non-ascii-input :class-terminal} fam) " (subset of the above)")
                     " " (into (sorted-map) counts))))))
 (println "divergences:" (count @divergences))
 (doseq [d (take 20 @divergences)]

@@ -113,6 +113,50 @@
       (is (= \a (:leaf (second (:children t))))))
     (is (nil? (parse {:start :S :rules {:S [["😀"]]}} "😀😀")))))
 
+;; ── Class terminals (art/clz#456): trees and rejects are the native engine's ──
+
+(defn- leaves [t] (mapv #(str (:leaf %)) (:children t)))
+
+(deftest class-terminal-range
+  (let [g (e/compile-grammar {:start :S :rules {:S [[[:range \0 \9] [:range 97 122]]]}})]
+    (is (= {:nt :S :children [{:leaf \5} {:leaf \q}]} (e/parse-grammar g "5q")))
+    (is (nil? (e/parse-grammar g "q5")))
+    (is (nil? (e/parse-grammar g "5"))))
+  (testing "bounds are inclusive; lo = hi is one codepoint"
+    (let [g (e/compile-grammar {:start :S :rules {:S [[[:range \a \a]]]}})]
+      (is (some? (e/parse-grammar g "a")))
+      (is (nil? (e/parse-grammar g "b")))))
+  (testing "integer bounds reach astral scalars"
+    (let [g (e/compile-grammar {:start :S :rules {:S [[[:range 0x1F600 0x1F64F] \a]]}})]
+      (is (= ["😀" "a"] (leaves (e/parse-grammar g "😀a"))))
+      (is (nil? (e/parse-grammar g "𝄞a")))))
+  (testing "the full range matches any scalar"
+    (let [g (e/compile-grammar {:start :S :rules {:S [[[:range 0 0x10FFFF] [:range 0 0x10FFFF]]]}})]
+      (is (= ["é" "𝄞"] (leaves (e/parse-grammar g "é𝄞")))))))
+
+(deftest class-terminal-in-and-not-in
+  (let [g (e/compile-grammar {:start :S :rules {:S [[[:in "_*λ😀"] [:not-in "\n"]]]}})]
+    (is (= ["_" "x"] (leaves (e/parse-grammar g "_x"))))
+    (is (= ["λ" "é"] (leaves (e/parse-grammar g "λé"))))
+    (is (= ["😀" "𝄞"] (leaves (e/parse-grammar g "😀𝄞"))))
+    (is (nil? (e/parse-grammar g "a_")))
+    (is (nil? (e/parse-grammar g "_\n")))))
+
+(deftest class-terminals-mix-with-literals-and-recursion
+  ;; identifier: letter (letter | digit | _)*
+  (let [g (e/compile-grammar {:start :Id
+                              :rules {:Id [[:L :Rest]]
+                                      :L [[[:range \a \z]]]
+                                      :Rest [[] [[:in "_"] :Rest] [[:range \0 \9] :Rest] [:L :Rest]]}})]
+    (is (some? (e/parse-grammar g "a_1b")))
+    (is (nil? (e/parse-grammar g "1ab")))))
+
+(deftest class-terminal-ambiguity-matches-literal
+  ;; A class terminal competes for a scalar exactly as a literal would.
+  (is (= (parse {:start :S :rules {:S [[:A] [\a]] :A [[\a]]}} "a")
+         (parse {:start :S :rules {:S [[:A] [[:in "a"]]] :A [[\a]]}} "a")
+         {:nt :S :children [{:leaf \a}]})))
+
 ;; ── Validation: exact native messages, one violation each ────────────
 
 (deftest validation-messages
@@ -139,6 +183,15 @@
       (is (= message msg) (pr-str spec))
       (is (= :tools.parsers.earley/invalid-grammar (:type data)) (pr-str spec))
       (is (= reason (:reason data)) (pr-str spec)))))
+
+(deftest malformed-class-terminals
+  (doseq [sym [[:range \9 \0] [:range 5 4] [:range -1 5] [:range 0 0x110000]
+               [:range \0] [:range 0 1 2] [:range "a" \z] [:range 1.0 2] [:range nil 2]
+               [:in ""] [:in \a] [:in "a" "b"] [:not-in ""] [:not-in 42]
+               [:foo 1] [:foo "a"] ['range 1 2] [] [:in]]]
+    (let [[msg data] (compile-error {:start :S :rules {:S [[sym]]}})]
+      (is (= "invalid symbol in production" msg) (pr-str sym))
+      (is (= :bad-symbol (:reason data)) (pr-str sym)))))
 
 (deftest unknown-nonterminal-names-the-offender
   (is (= :X (:nt (second (compile-error {:start :S :rules {:S [[:X]]}})))))
