@@ -1,6 +1,8 @@
 (ns tools.parsers.cyk-test
   (:require [clojure.test :refer [deftest is testing]]
-            [tools.parsers.cyk :as cyk]))
+            [tools.parsers.cyk :as cyk]
+            [tools.parsers.earley :as earley]
+            [tools.parsers.swarm :as swarm]))
 
 ;; Ported from clz: test/clojure/cyk_test.clj (surface) and test/cyk_test.zig
 ;; (engine oracle). Expected trees are the native engine's output, verbatim.
@@ -154,3 +156,55 @@
     (let [g (cyk/compile spec)]
       (doseq [input inputs]
         (is (= (cyk/parse g input) (cyk/parse-portable g input)) input)))))
+
+
+;; clz#101: language recognition survives START/TERM/BIN/DEL/UNIT conversion.
+(deftest cfg-to-cnf-stage-round-trips
+  (doseq [[spec accepted rejected]
+          [[{:start :S :rules {:S [[\a :S] []]}} ["" "a" "aaa"] ["b" "ab"]]
+           [{:start :S :rules {:S [[\a :B]] :B [[\b]]}} ["ab"] ["" "a" "abb"]]
+           [{:start :S :rules {:S [[\a \b \c \d]]}} ["abcd"] ["abc" "abcde"]]
+           [{:start :S :rules {:S [[:A :B]] :A [[] [\a]] :B [[] [\b]]}} ["" "a" "b" "ab"] ["ba" "aa"]]
+           [{:start :S :rules {:S [[:A]] :A [[:B]] :B [[:A] [\a]]}} ["a"] ["" "aa"]]
+           [{:start :S :rules {:S [[:A]] :A [[:S]]}} [] ["" "a"]]
+           [{:start :S :rules {:S [["а😀"]]}} ["а😀"] ["а" "😀"]]
+           [{:start :tools.parsers.cnf/N0
+             :rules {:tools.parsers.cnf/N0 [[\a :tools.parsers.cnf/N0] []]}} ["" "aa"] ["b"]]]]
+    (let [cnf (cyk/to-cnf spec)
+          g (cyk/compile-cfg spec)]
+      (is (= g (cyk/compile cnf)))
+      (doseq [input accepted] (is (some? (cyk/parse g input))))
+      (doseq [input rejected] (is (nil? (cyk/parse g input)))))))
+
+(deftest cfg-to-cnf-seeded-earley-equivalence
+  (let [features {:alphabet-size 2 :nonterminal-count 3 :max-alts-per-nt 2}
+        inputs ["" "a" "b" "aa" "ab" "ba" "bb" "aaa" "aab" "aba" "abb" "baa" "bab" "bba" "bbb" "z"]]
+    (doseq [seed (range 12)]
+      (let [spec (swarm/render-map-shape (swarm/generate-cfg features seed))
+            cfg (earley/compile-grammar spec)
+            cnf (cyk/compile-cfg spec)]
+        (doseq [input inputs]
+          (is (= (some? (earley/parse-grammar cfg input))
+                 (some? (cyk/parse cnf input)))
+              (str "seed=" seed " input=" input)))))))
+
+
+(deftest cfg-to-cnf-long-nullable-rhs
+  (let [spec {:start :S :rules {:S [(vec (repeat 12 :A))] :A [[] [\a]]}}
+        converted (cyk/to-cnf spec)
+        g (cyk/compile converted)]
+    ;; BIN before DEL avoids the source RHS's 2^12 nullable expansion.
+    (is (<= (count (:rules converted)) 100))
+    (doseq [n (range 13)]
+      (is (some? (cyk/parse g (apply str (repeat n "a"))))))
+    (is (nil? (cyk/parse g (apply str (repeat 13 "a")))))))
+
+(deftest cfg-to-cnf-invalid-input
+  (doseq [spec [nil {} {:start :S :rules []}
+               {:start :S :rules {:S [[:Missing]]}}
+               {:start :S :rules {:S [[""]]}}]]
+    (is (thrown? Exception (cyk/compile-cfg spec))))
+  (is (= :unsupported-terminal-class
+         (try (cyk/to-cnf {:start :S :rules {:S [[[:in "ab"]]]}})
+              nil
+              (catch Exception e (:reason (ex-data e)))))))

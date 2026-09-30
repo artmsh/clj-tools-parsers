@@ -12,7 +12,7 @@ mutable refs; the one exception is the optional
 | --- | --- | --- |
 | [`tools.parsers.derivative`](#toolsparsersderivative) | Brzozowski-style derivatives | context-free, ambiguity resolved deterministically |
 | [`tools.parsers.packrat`](#toolsparserspackrat) | packrat (memoized PEG) | parsing expression grammars, ordered choice |
-| [`tools.parsers.cyk`](#toolsparserscyk) | CYK (Cocke–Younger–Kasami) | context-free, Chomsky Normal Form only |
+| [`tools.parsers.cyk`](#toolsparserscyk) | CYK (Cocke–Younger–Kasami) | context-free, CNF or automatic literal CFG conversion |
 | [`tools.parsers.earley`](#toolsparsersearley) | Earley chart parser | any context-free grammar |
 | [`tools.parsers.llk`](#toolsparsersllk) | strong-LL(k) predictive | strong-LL(k) grammars over any token type |
 | [`tools.parsers.swarm`](#toolsparsersswarm) | differential fuzzing harness | cross-checks cyk / earley / llk |
@@ -296,6 +296,34 @@ second argument must be a string"`.
 
 Cost: O(n³·|binary rules|) time, O(n²·|N|) space.
 
+## Converting a literal CFG
+
+`cyk/compile-cfg` takes Earley's map-of-production-vectors shape and converts it
+before compiling. Terminals may be characters or strings; strings split into
+Unicode scalars. Epsilon productions, unit rules, mixed terminals/nonterminals,
+long right-hand sides, and recursion are accepted:
+
+```clojure
+(def g (cyk/compile-cfg {:start :S :rules {:S [["a" :S "b"] []]}}))
+(some? (cyk/parse g "aabb")) ;; => true
+(some? (cyk/parse g ""))     ;; => true
+(cyk/parse g "aab")         ;; => nil
+```
+
+`cyk/to-cnf` returns the generated flat-rule spec, which the unchanged CNF
+`cyk/compile` also accepts. Conversion applies START, TERM, BIN, DEL and UNIT
+in that order. Fresh symbols avoid declared-name collisions. BIN precedes DEL,
+so nullable expansion has at most four variants per binary rule. Unit closures
+terminate even with cycles. Empty input remains accepted exactly when the
+original start was nullable; only the isolated start has an epsilon rule.
+
+This preserves **recognition**. Trees belong to the converted grammar and can
+contain generated nonterminals; recovery of original CFG derivations is outside
+this API. Earley's class-terminal extensions (`:range`, `:in`, `:not-in`) remain
+Earley-only; conversion requires literal terminals. CFG validation reports the
+existing Earley errors, and class terminals report
+`:tools.parsers.cnf/invalid-grammar` with reason `:unsupported-terminal-class`.
+
 # tools.parsers.earley
 
 Earley chart parser for **arbitrary CFGs**: left recursion, ambiguity, ε
@@ -390,6 +418,16 @@ fuzzing misses.
   never by index (`nth` on a clz string is a byte offset).
 
 `examples/swarm_demo.clj` runs a bigger unbounded campaign.
+
+`generate-cfg` complements the existing CNF generator. It takes a feature map
+and integer seed, returning the same canonical production shape. Every generated
+CFG includes epsilon, a unit cycle, a mixed long rule, and terminal base cases.
+The local integer PRNG is reproducible across all three runtimes.
+`run-cfg-engines` compares converted CYK with the original Earley grammar;
+`derive-input` accepts an optional maximum expansion depth (use `2` for small
+CFG oracle inputs). The regression gate compares twelve seeds over every
+`a`/`b` string through length three plus an out-of-alphabet rejection.
+
 
 # tools.parsers.lalr
 

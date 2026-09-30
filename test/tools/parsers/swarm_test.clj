@@ -1,5 +1,6 @@
 (ns tools.parsers.swarm-test
   (:require [tools.parsers.swarm :as swarm]
+            [tools.parsers.earley :as earley]
             [clojure.test :refer [deftest is testing]]))
 
 (deftest render-cyk-shape
@@ -108,3 +109,22 @@
       (is (= (swarm/run-engines unambiguous "ab" 1) {:cyk :accept :earley :accept :llk :accept}))
       (is (= (swarm/run-engines unambiguous "ba" 1) {:cyk :reject :earley :reject :llk :reject}))
       (is (= (swarm/run-engines unambiguous "a" 1)  {:cyk :reject :earley :reject :llk :reject})))))
+
+
+(deftest arbitrary-cfg-generator-covers-conversion-stages
+  (let [features {:alphabet-size 2 :nonterminal-count 3 :max-alts-per-nt 2}]
+    (doseq [seed [0 1 42 2147483647]]
+      (let [g (swarm/generate-cfg features seed)
+            ps (:productions g)
+            nts (set (map :lhs ps))
+            h (earley/compile-grammar (swarm/render-map-shape g))]
+        (is (= g (swarm/generate-cfg features seed)))
+        (is (some #(empty? (:rhs %)) ps))
+        (is (some #(and (= 1 (count (:rhs %))) (keyword? (first (:rhs %)))) ps))
+        (is (some #(> (count (:rhs %)) 2) ps))
+        (is (some #(and (> (count (:rhs %)) 1) (some char? (:rhs %))) ps))
+        (is (some #(some #{(:start g)} (:rhs %)) ps))
+        (is (every? (fn [p] (every? #(or (char? %) (contains? nts %)) (:rhs p))) ps))
+        (is (some? (earley/parse-grammar h (swarm/derive-input g 2))))
+        (is (= {:cyk :accept :earley :accept} (swarm/run-cfg-engines g "")))
+        (is (= {:cyk :reject :earley :reject} (swarm/run-cfg-engines g "z")))))))

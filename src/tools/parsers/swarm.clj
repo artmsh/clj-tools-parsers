@@ -48,6 +48,43 @@
                                   nts))]
     {:start start :productions productions}))
 
+(defn generate-cfg
+  "Generate a reproducible arbitrary CFG in canonical production form.
+   Every grammar includes epsilon (at start and elsewhere), a unit cycle,
+   a mixed long RHS, and a terminal base case for every nonterminal.
+   `seed` drives a local integer PRNG, identical on JVM/bb/clz."
+  [features seed]
+  (let [n (:nonterminal-count features)
+        alphabet (vec (take (:alphabet-size features) full-alphabet))]
+    (when (or (< n 2) (< (count alphabet) 2))
+      (throw (ex-info "generate-cfg needs at least two nonterminals and terminals"
+                      {:features features})))
+    (let [nts (mapv nt-name (range n))
+          state (atom (mod seed 2147483648))
+          pick (fn [limit]
+                 (let [v (mod (+ (* @state 1103515245) 12345) 2147483648)]
+                   (reset! state v)
+                   (mod v limit)))
+          start (first nts)
+          other (second nts)
+          skeleton [{:lhs start :rhs []}
+                    {:lhs other :rhs []}
+                    {:lhs start :rhs [other]}
+                    {:lhs other :rhs [start]}
+                    {:lhs start :rhs [(first alphabet) other (second alphabet) start]}]
+          bases (mapv (fn [nt] {:lhs nt :rhs [(nth alphabet (pick (count alphabet)))]}) nts)
+          randoms (vec (mapcat (fn [nt]
+                                (repeatedly (:max-alts-per-nt features)
+                                  (fn []
+                                    {:lhs nt
+                                     :rhs (vec (repeatedly (pick 5)
+                                                 (fn []
+                                                   (if (zero? (pick 2))
+                                                     (nth nts (pick n))
+                                                     (nth alphabet (pick (count alphabet)))))))})))
+                              nts))]
+      {:start start :productions (into (into skeleton bases) randoms)})))
+
 ;; ---- Wire-shape renderers --------------------------------------------------
 
 (defn render-cyk
@@ -102,6 +139,16 @@
    :earley (earley-result grammar input)
    :llk (llk-result grammar input k)})
 
+(defn run-cfg-engines
+  "Recognize an arbitrary canonical literal CFG with converted CYK and the
+   original Earley grammar. Results are :accept, :reject, or :error."
+  [grammar input]
+  {:cyk (try
+          (if (some? (cyk/parse (cyk/compile-cfg (render-map-shape grammar)) input))
+            :accept :reject)
+          (catch Exception _ :error))
+   :earley (earley-result grammar input)})
+
 (defn divergent?
   "True if two or more non-:skip results in `results` disagree."
   [results]
@@ -123,26 +170,22 @@
 ;; ---- Input generation -------------------------------------------------------
 
 (defn- derive-from [grammar sym depth max-depth]
-  (let [prods (filter #(= (:lhs %) sym) (:productions grammar))]
-    (if (>= depth max-depth)
-      (let [term (first (filter #(char? (first (:rhs %))) prods))]
-        (if (nil? term)
-          (throw (ex-info "derive-input: no terminal base case reachable for nonterminal — grammar must guarantee every nonterminal has a terminal alt (generate-grammar's output does; hand-written grammars must too)" {:sym sym}))
-          (str (first (:rhs term)))))
-      (let [{:keys [rhs]} (rand-nth prods)]
-        (if (= (count rhs) 1)
-          (str (first rhs))
-          (apply str (map #(derive-from grammar % (inc depth) max-depth) rhs)))))))
+  (if-not (keyword? sym)
+    (str sym)
+    (let [prods (filter #(= (:lhs %) sym) (:productions grammar))
+          production (if (>= depth max-depth)
+                       (or (first (filter #(and (= 1 (count (:rhs %)))
+                                                (not (keyword? (first (:rhs %))))) prods))
+                           (throw (ex-info "derive-input: no terminal base case reachable for nonterminal — grammar must guarantee every nonterminal has a terminal alt" {:sym sym})))
+                       (rand-nth prods))]
+      (apply str (map #(derive-from grammar % (inc depth) max-depth) (:rhs production))))))
 
 (defn derive-input
-  "Walk `grammar` from :start to a random in-language string. Always
-   terminates: generate-grammar guarantees every nonterminal has a terminal
-   base case, and depth is capped at 12 (falls back to that base case). This
-   guarantee depends on the grammar — generate-grammar's output always
-   satisfies it, but a hand-written grammar without a terminal alt for every
-   reachable nonterminal will throw instead of silently deriving garbage."
-  [grammar]
-  (derive-from grammar (:start grammar) 0 12))
+  "Derive an in-language string. Both generators provide a terminal base
+   case for every nonterminal. Optional max-depth bounds recursive expansion;
+   use a small depth (e.g. 2) for arbitrary CFGs with long productions."
+  ([grammar] (derive-input grammar 12))
+  ([grammar max-depth] (derive-from grammar (:start grammar) 0 max-depth)))
 
 (defn- random-input [alphabet-size]
   (apply str (repeatedly (rand-int 6) #(rand-nth (vec (take alphabet-size full-alphabet))))))

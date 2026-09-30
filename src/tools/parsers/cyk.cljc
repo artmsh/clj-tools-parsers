@@ -21,7 +21,8 @@
    `{:nt :S :children []}`. Ambiguity resolves first-production-wins: for a
    span, the smallest split point wins, then the earliest binary rule."
   (:refer-clojure :exclude [compile])
-  (:require [tools.parsers.unicode :as unicode]))
+  (:require [tools.parsers.unicode :as unicode]
+            [tools.parsers.cnf :as cnf]))
 
 ;; Spelled out in full, never via `::` — clz's auto-resolved-keyword reader
 ;; does not qualify to the enclosing namespace (art/clz#201).
@@ -94,6 +95,18 @@
                  (some (fn [[_ b c]] (or (= b start) (= c start))) (:bin-rules g)))
         (invalid :epsilon-start-on-rhs {}))
       g)))
+
+(defn to-cnf
+  "Convert an arbitrary literal CFG in Earley's map-of-productions shape to
+   a CNF spec. Recognition is preserved, original derivation trees are not."
+  [spec]
+  (cnf/to-cnf spec))
+
+(defn compile-cfg
+  "Convert a literal CFG and compile the resulting CNF grammar. `parse`
+   returns trees of that converted grammar, with generated nonterminals."
+  [spec]
+  (compile (to-cnf spec)))
 
 ;; ── Recognition table ─────────────────────────────────────────────────
 ;; `rows` is a vector indexed by span length (row 0 unused); row `len` is a
