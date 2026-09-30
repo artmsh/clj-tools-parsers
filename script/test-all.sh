@@ -32,8 +32,12 @@ if echo "$clz_out" | grep -Eq '^(Syntax|Compile) error'; then
   echo "$clz_out" | grep -E '^(Syntax|Compile) error'
   fail=1
 fi
-if ! echo "$clz_out" | grep -Eq '^Ran [1-9][0-9]* tests[ .]' ||
-   ! echo "$clz_out" | grep -q ' 0 failures, 0 errors'; then
+# The real gate is `clz test`'s exit code above: non-zero on a failing `is`,
+# an error inside `is`, and a file that fails to load (measured, clz
+# e2da07f2c302). The count grep only guards against a clz exit-code
+# regression; do not match the "Ran N tests…" line — its wording changed
+# once already (art/clz#326) and silently broke this gate (#6).
+if ! echo "$clz_out" | grep -q ' 0 failures, 0 errors'; then
   fail=1
 fi
 
@@ -64,7 +68,7 @@ else
   # namespace that failed to load as 0 tests, hence the count check.
   clz_inc_out=$(clz -L src -L test -L "$inc_root/src" script/clz-incremental.clj 2>&1) || fail=1
   echo "$clz_inc_out" | tail -3
-  if ! echo "$clz_inc_out" | grep -Eq '^Ran [1-9][0-9]* tests[ .]' ||
+  if ! echo "$clz_inc_out" | grep -Eq '^Ran [1-9][0-9]* tests' ||
      ! echo "$clz_inc_out" | grep -q ' 0 failures, 0 errors'; then
     fail=1
   fi
