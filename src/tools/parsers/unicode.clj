@@ -7,16 +7,12 @@
    decoded codepoints). Decoding yields one-scalar strings, so nothing
    downstream touches char literals or raw string walking.")
 
-(defn decode-scalars
+(defn- decode-scalars-seq
   "Split `s` into a vector of one-Unicode-scalar strings. `nil` and `\"\"`
    both decode to `[]`."
   [s]
-  ;; A `seq` walk, not an index walk: clz's `subs` is codepoint-indexed and
-  ;; so O(i) per call, which made the former `(subs s i (+ i step))` loop
-  ;; quadratic in input length there (measured: 16000 ASCII scalars took
-  ;; 3.3s to decode, versus 19ms this way). `seq` steps one element per
-  ;; `next` on every runtime — one UTF-16 code unit on JVM/bb, one decoded
-  ;; codepoint on clz — and `str` of an element is that element's string.
+  ;; JVM/bb walk UTF-16 units and combine paired surrogates below.
+  ;; Older clz builds retain this portable fallback.
   (loop [cs (seq s) acc []]
     (if (nil? cs)
       acc
@@ -42,6 +38,20 @@
         (if paired?
           (recur (next more) (conj acc (str c (first more))))
           (recur more (conj acc (str c))))))))
+
+(def ^:private next-codepoint (resolve 'clojure.string/next-codepoint))
+
+(defn decode-scalars
+  "Split `s` into a vector of one-Unicode-scalar strings. `nil` and empty
+   strings decode to `[]`. clz uses its incremental UTF-8 cursor (art/clz#403);
+   JVM/bb use the UTF-16 sequence decoder."
+  [s]
+  (if (and next-codepoint (some? s))
+    (loop [offset 0 acc []]
+      (if-let [step (next-codepoint s offset)]
+        (recur (second step) (conj acc (str (first step))))
+        acc))
+    (decode-scalars-seq s)))
 
 (defn one-scalar-string?
   "True when `x` is a string holding exactly one Unicode scalar."
