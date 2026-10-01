@@ -353,10 +353,10 @@
      :root root}))
 
 ;; ── Parse machine ─────────────────────────────────────────────────────
-;; An explicit-stack evaluator. `stack` is a cons list of frames (a list,
-;; not a vector: clz's vector `pop` and `empty?` are O(n) — measured at
-;; ~0.5ms per `pop` at 400 elements — which turned this loop quadratic in
-;; input length there). The top frame is either `[:eval id pos]` — evaluate node `id` at input position
+;; An explicit-stack evaluator. `stack` is a persistent vector of frames.
+;; clz#402 made empty? O(1), and clz#401 added native path-copy vector pop;
+;; this follows the portable peek/pop/conj stack idiom on all runtimes.
+;; The top frame is either `[:eval id pos]` — evaluate node `id` at input position
 ;; `pos` — or a continuation waiting for the result just produced. A result
 ;; is `[:ok tree end]` or `:fail`, held in `result` between frames; `nil`
 ;; while the top frame is an `:eval`.
@@ -391,12 +391,12 @@
         input (:input state)
         n (count input)]
     (loop [state state
-           stack (cons [:eval root 0] nil)
+           stack [[:eval root 0]]
            result nil]
-      (if (nil? stack)
+      (if (empty? stack)
         [state result]
-        (let [frame (first stack)
-              stack (next stack)]
+        (let [frame (peek stack)
+              stack (pop stack)]
           (case (nth frame 0)
             :eval
             (let [id (nth frame 1)
@@ -411,36 +411,36 @@
                 :any (if (< pos n)
                        (recur state stack [:ok {:tag :any :value (nth input pos)} (inc pos)])
                        (recur (fail-at state pos) stack :fail))
-                :reference (recur state (cons [:eval (nth node 2) pos] stack) nil)
+                :reference (recur state (conj stack [:eval (nth node 2) pos]) nil)
                 (let [hit (get (:memo state) [id pos])]
                   (cond
                     (nil? hit)
                     (let [state (memoize-result state id pos :in-progress)
-                          stack (cons [:memo id pos] stack)]
+                          stack (conj stack [:memo id pos])]
                       (case (first node)
                         :sequence (recur state
-                                         (cons [:eval (nth node 1) pos]
-                                               (cons [:seq-left (nth node 2)] stack))
+                                         (conj stack [:seq-left (nth node 2)]
+                                               [:eval (nth node 1) pos])
                                          nil)
                         :choice (recur state
-                                       (cons [:eval (nth node 1) pos]
-                                             (cons [:choice-left (nth node 2) pos] stack))
+                                       (conj stack [:choice-left (nth node 2) pos]
+                                             [:eval (nth node 1) pos])
                                        nil)
                         :zero-or-more (recur state
-                                             (cons [:eval (second node) pos]
-                                                   (cons [:star (second node) pos []] stack))
+                                             (conj stack [:star (second node) pos []]
+                                                   [:eval (second node) pos])
                                              nil)
                         :and (recur state
-                                    (cons [:eval (second node) pos]
-                                          (cons [:and pos (:furthest state)] stack))
+                                    (conj stack [:and pos (:furthest state)]
+                                          [:eval (second node) pos])
                                     nil)
                         :not (recur state
-                                    (cons [:eval (second node) pos]
-                                          (cons [:not pos (:furthest state)] stack))
+                                    (conj stack [:not pos (:furthest state)]
+                                          [:eval (second node) pos])
                                     nil)
                         :recursive (recur state
-                                          (cons [:eval (nth node 2) pos]
-                                                (cons [:nonterminal (second node)] stack))
+                                          (conj stack [:nonterminal (second node)]
+                                                [:eval (nth node 2) pos])
                                           nil)
                         (throw (ex-info "parse: unknown node tag in pool"
                                         {:id id :tag (first node)}))))
@@ -461,8 +461,8 @@
             (if (= result :fail)
               (recur state stack :fail)
               (recur state
-                     (cons [:eval (nth frame 1) (nth result 2)]
-                           (cons [:seq-right (nth result 1)] stack))
+                     (conj stack [:seq-right (nth result 1)]
+                           [:eval (nth frame 1) (nth result 2)])
                      nil))
 
             :seq-right
@@ -475,8 +475,8 @@
             :choice-left
             (if (= result :fail)
               (recur state
-                     (cons [:eval (nth frame 1) (nth frame 2)]
-                           (cons [:choice-right] stack))
+                     (conj stack [:choice-right]
+                           [:eval (nth frame 1) (nth frame 2)])
                      nil)
               (recur state stack [:ok {:tag :choice :branch :left :child (nth result 1)}
                                   (nth result 2)]))
@@ -498,9 +498,8 @@
               (if (or (= result :fail) (= (nth result 2) pos))
                 (recur state stack [:ok {:tag :zero-or-more :children items} pos])
                 (recur state
-                       (cons [:eval body (nth result 2)]
-                             (cons [:star body (nth result 2) (conj items (nth result 1))]
-                                   stack))
+                       (conj stack [:star body (nth result 2) (conj items (nth result 1))]
+                             [:eval body (nth result 2)])
                        nil)))
 
             :and
